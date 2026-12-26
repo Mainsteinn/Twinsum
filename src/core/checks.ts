@@ -1,5 +1,5 @@
-import { isoOf } from './dates'
 import type { Prepared } from './prepare'
+import { count, showAmount, showDay } from './show'
 import { fold } from './text'
 import type { DecimalMark, Entry, Finding, Level } from './types'
 
@@ -17,13 +17,6 @@ export interface Evidence {
   notes: string[]
   today: number
   hasDates: boolean
-}
-
-const count = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en')} ${n === 1 ? one : many}`
-
-export function showAmount(value: number, scale: number): string {
-  const whole = 10 ** scale
-  return (value / whole).toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: Math.max(2, scale) })
 }
 
 export function checkEntries(p: Prepared, e: Evidence): Finding[] {
@@ -188,11 +181,11 @@ function checkDays(entries: Entry[], e: Evidence, add: Add): void {
   const far = dated.filter((x) => x.day < low - reach || x.day > high + reach)
   if (far.length && far.length <= Math.max(2, dated.length * 0.03)) {
     add('date-far', 'warning', `${count(far.length, 'date is', 'dates are')} far from the others`,
-      `Row ${far[0].row} says ${isoOf(far[0].day)}, while most rows fall between ${isoOf(low)} and ${isoOf(high)}. Check the year.`, far.map((x) => x.row))
+      `Row ${far[0].row} says ${showDay(far[0].day)}, while most rows fall between ${showDay(low)} and ${showDay(high)}. Check the year.`, far.map((x) => x.row))
   }
   const ahead = dated.filter((x) => x.day > e.today + 1 && !far.includes(x))
   if (ahead.length) {
-    add('date-ahead', 'note', `${count(ahead.length, 'row')} dated in the future`, `Row ${ahead[0].row} says ${isoOf(ahead[0].day)}.`, ahead.map((x) => x.row))
+    add('date-ahead', 'note', `${count(ahead.length, 'row')} dated in the future`, `Row ${ahead[0].row} says ${showDay(ahead[0].day)}.`, ahead.map((x) => x.row))
   }
 }
 

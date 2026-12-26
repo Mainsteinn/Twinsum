@@ -96,16 +96,16 @@ describe('stored numbers', () => {
 
 describe('round trips', () => {
   const styles: [DecimalMark, string][] = [['.', ','], [',', '.'], [',', ' '], ['.', "'"], [',', '\u00a0'], ['.', '']]
-  it('reads back every number it writes, in every style', () => {
-    fc.assert(fc.property(fc.integer({ min: -9e12, max: 9e12 }), fc.constantFrom(...styles), (cents, [mark, group]) => {
+  it('reads back every number it writes, in every style', async () => {
+    await fc.assert(fc.property(fc.integer({ min: -9e12, max: 9e12 }), fc.constantFrom(...styles), (cents, [mark, group]) => {
       const [whole, fraction] = toPlain(cents, 2).replace('-', '').split('.')
       const text = (cents < 0 ? '-' : '') + whole.replace(/\B(?=(\d{3})+$)/g, group) + mark + fraction
       expect(read(text, mark)).toBe(cents)
       if (group) expect(['none', mark === '.' ? 'dot' : 'comma']).toContain(decimalEvidence(text))
     }))
   })
-  it('keeps spreadsheet numbers exact', () => {
-    fc.assert(fc.property(fc.integer({ min: -9e12, max: 9e12 }), (cents) => {
+  it('keeps spreadsheet numbers exact', async () => {
+    await fc.assert(fc.property(fc.integer({ min: -9e12, max: 9e12 }), (cents) => {
       expect(toScale(fromNumber(cents / 100)!, 2)).toEqual({ value: cents === 0 ? 0 : cents, rounded: false })
     }))
   })

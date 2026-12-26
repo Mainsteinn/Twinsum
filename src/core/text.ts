@@ -12,7 +12,6 @@ export function fold(s: string): string {
     .normalize('NFC')
 }
 
-/** Words that name a kind of payment and not who paid, so they say little about a match. */
 const DASHES = /[^\p{L}\p{N}]+/u
 const UNSPACED = /[\u0e00-\u0e7f\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/
 
@@ -27,32 +26,43 @@ export function words(s: string): string[] {
   return [...out]
 }
 
+/** Words that announce a document number, in the languages of common exports. */
+const DOCUMENT = /^(?:check|cheque|chq|chk|ck|invoice|inv|bill|receipt|voucher|document|doc|order|po|ref|reference|no|nr|num|payout|batch|credit|cn|rechnung|re|rg|rnr|beleg|scheck|facture|fact|fac|factura|fra|fattura|ft|fatura|faktura|fak|fv|factuur|cek|dekont|belge|fis|makbuz|счет|счёт|№)$/
+
 /**
  * Codes that may identify an entry: document numbers, cheque numbers, bank references.
- * "INV-0012", "inv 12" and "INV12" all give "inv12"; a longer number also counts without its letters.
+ * "INV-0012", "inv 12" and "Invoice no. 12" all give "#12". Letters that belong to the code give "inv12" as well.
+ * The day of the entry tells years such as 2026 from numbers such as 2001.
  */
-export function codes(s: string): string[] {
+export function codes(reference: string, text: string, day: number | null = null): string[] {
+  const year = day === null ? 0 : new Date(day * 86_400_000).getUTCFullYear()
   const out = new Set<string>()
-  const flat = fold(s)
-  for (const [part] of flat.matchAll(/[\p{L}\p{N}]+(?:[-_/.#:][\p{L}\p{N}]+)*/gu)) {
-    if (!/\d/.test(part) || looksLikeDate(part)) continue
-    const joined = part.replace(/[^\p{L}\p{N}]/gu, '')
-    if (joined.length >= 4 && /\p{L}/u.test(joined)) out.add(trimZeros(joined))
-    for (const [digits] of part.matchAll(/\d+/g)) {
-      const n = digits.replace(/^0+/, '')
-      if (n.length >= 4) out.add(n)
+  const ref = fold(reference).trim()
+  // The reference column names a document even when its number is short.
+  const short = /^([\p{L}]{0,6})[-_/.#: ]*0*(\d{1,3})$/u.exec(ref)
+  if (short) out.add(`#${short[2]}`)
+  for (const flat of [ref, fold(text)]) {
+    for (const [part] of flat.matchAll(/[\p{L}\p{N}]+(?:[-_/.#:][\p{L}\p{N}]+)*/gu)) {
+      if (!/\d/.test(part) || looksLikeDate(part, year)) continue
+      const joined = part.replace(/[^\p{L}\p{N}]/gu, '')
+      if (joined.length >= 4 && /\p{L}/u.test(joined)) out.add(trimZeros(joined))
+      for (const [digits] of part.matchAll(/\d+/g)) {
+        const n = digits.replace(/^0+/, '')
+        if (n.length >= 4) out.add(`#${n}`)
+      }
+    }
+    for (const m of flat.matchAll(/(\p{L}{2,9})[ .:#-]{0,3}(\d{1,12})(?![\d.,/-]*\d)/gu)) {
+      if (DOCUMENT.test(m[1])) out.add(`#${m[2].replace(/^0+/, '') || '0'}`)
     }
   }
-  // "inv 0012", "no. 4471"
-  for (const m of flat.matchAll(/(\p{L}{2,5})[ .:#]{1,2}(\d{1,12})(?![\d.,/-]*\d)/gu)) out.add(m[1] + (m[2].replace(/^0+/, '') || '0'))
   return [...out]
 }
 
 const trimZeros = (s: string) => s.replace(/(^|\p{L})0+(?=\d)/gu, '$1')
 
-function looksLikeDate(s: string): boolean {
+function looksLikeDate(s: string, year: number): boolean {
   if (/^\d{1,2}([-/.])\d{1,2}\1(\d{2}|\d{4})$/.test(s) || /^(19|20)\d{2}([-/.])\d{1,2}(\3\d{1,2})?$/.test(s)) return true
-  if (/^(19|20)\d{2}$/.test(s)) return true
+  if (/^(19|20)\d{2}$/.test(s)) return !year || Math.abs(Number(s) - year) <= 2
   return /^(19|20)\d{2}(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])$/.test(s)
 }
 
