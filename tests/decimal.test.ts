@@ -1,6 +1,6 @@
 import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
-import { decimalEvidence, fromNumber, parseAmount, toPlain, toScale } from '../src/core/decimal'
+import { decimalEvidence, fromNumber, parseAmount, plus, toPlain, toScale } from '../src/core/decimal'
 import type { DecimalMark } from '../src/core/types'
 
 const read = (s: string, mark: DecimalMark = '.', scale = 2) => {
@@ -67,6 +67,15 @@ describe('written amounts', () => {
     expect(parseAmount('$12.00', '.')?.currency).toBe('$')
     expect(parseAmount('12.00 Dr', '.')?.mark).toBe('DR')
     expect(parseAmount('12.00 cr.', '.')?.mark).toBe('CR')
+    expect(parseAmount('1.234,00 S', ',')?.mark).toBe('DR')
+    expect(parseAmount('1.234,00 (A)', ',')?.mark).toBe('CR')
+    expect(parseAmount('12 B', '.')).toBeNull()
+  })
+  it('adds exactly', () => {
+    const sum = (x: string, y: string) => plus(parseAmount(x, '.')!, parseAmount(y, '.')!)
+    expect(sum('0.1', '0.20')).toMatchObject({ digits: '30', decimals: 2, negative: false })
+    expect(sum('10', '-12.345')).toMatchObject({ digits: '2345', decimals: 3, negative: true })
+    expect(sum('99999999999999', '0.001')).toBeNull()
   })
 })
 

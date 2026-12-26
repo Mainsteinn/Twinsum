@@ -1,8 +1,8 @@
 import { useRef, useState } from 'preact/hooks'
 import { APP, SOURCE, VERSION } from '../app'
 import type { Question } from '../core/detect'
-import { count, showSpan } from '../core/show'
-import type { Mapping } from '../core/types'
+import { count, DAY_ORDERS, roleName, showSpan } from '../core/show'
+import type { Mapping, Role } from '../core/types'
 import type { FileView, Slot } from '../session'
 import { Columns } from './Columns'
 import { Findings, money, SHOWN } from './parts'
@@ -107,14 +107,16 @@ function Sheet({ slot, file, busy, problem, add, remove }: {
   )
 }
 
+const READ: Role[] = ['date', 'debit', 'credit', 'amount', 'direction', 'fee', 'balance', 'currency', 'reference', 'status']
+
 function Details({ slot, file, adjust, reopen, clean }: Pick<Props, 'adjust' | 'reopen' | 'clean'> & { slot: Slot; file: FileView }) {
   const [editing, setEditing] = useState(false)
   const name = (i: number) => file.columns[i]?.heading || `Column ${i + 1}`
   const { columns, text, dayOrder, decimal, swapDays } = file.mapping
-  const lines: [string, string][] = ([
-    ['Date', columns.date], ['Money out', columns.debit], ['Money in', columns.credit], ['Amount', columns.debit === undefined && columns.credit === undefined ? columns.amount : undefined],
-    ['In or out', columns.direction], ['Currency', columns.currency], ['Reference', columns.reference],
-  ] as const).flatMap(([label, i]) => (i === undefined ? [] : [[label, name(i)] as [string, string]]))
+  const lines = READ.flatMap((role): [string, string][] => {
+    const i = columns[role]
+    return i === undefined ? [] : [[roleName(role, columns), name(i)]]
+  })
   if (text.length) lines.push(['Description', text.map(name).join(', ')])
   const unread = columns.amount === undefined && columns.debit === undefined && columns.credit === undefined
   return (
@@ -126,7 +128,7 @@ function Details({ slot, file, adjust, reopen, clean }: Pick<Props, 'adjust' | '
       {file.recalled && <p class="quiet">Read with your saved setup.</p>}
       <dl class="read">
         {lines.map(([label, value]) => <><dt>{label}</dt><dd><bdi>{value}</bdi></dd></>)}
-        {dayOrder && <><dt>03/04 means</dt><dd>{dayOrder === 'dmy' ? '3 April' : '4 March'}</dd></>}
+        {dayOrder && <><dt>03/04 means</dt><dd>{DAY_ORDERS[dayOrder]}</dd></>}
         {decimal && <><dt>Cents after</dt><dd>{decimal === '.' ? 'a point' : 'a comma'}</dd></>}
         {swapDays && <><dt>Repaired</dt><dd>Days and months swapped by a spreadsheet</dd></>}
       </dl>

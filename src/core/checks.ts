@@ -11,6 +11,13 @@ export interface Evidence {
   badAmounts: [number, string][]
   badDates: [number, string][]
   noDates: number[]
+  /** Rows that took the date of the row above. */
+  carried: number[]
+  /** Rows without a sign of their own whose balance shows that money went out, and the row that has no balance before it. */
+  signs: { out: number[]; unsure: number | null } | null
+  /** Rows whose status says that the money has yet to move, or never did. */
+  pending: number[]
+  voids: [number, string][]
   styles: Record<DecimalMark, number[]>
   longDecimals: number[]
   lostDigits: number[]
@@ -38,6 +45,14 @@ export function checkEntries(p: Prepared, e: Evidence): Finding[] {
   if (e.noDates.length) {
     add('date-missing', 'warning', `${count(e.noDates.length, 'row')} without a date`, 'They stay in, but they can only match by reference.', e.noDates)
   }
+  if (e.carried.length) {
+    add('date-carried', 'note', `${count(e.carried.length, 'row')} took the date above`, 'The date stands only beside the first row of each day, as in a printed ledger or a sheet with merged cells.', e.carried)
+  }
+  if (e.signs) {
+    const { out, unsure } = e.signs
+    add('signs-shown', 'note', 'The balance shows which amounts went out',
+      `The amounts carry no sign. ${count(out.length, 'row lowers', 'rows lower')} the balance and ${out.length === 1 ? 'counts' : 'count'} as money out.${unsure === null ? '' : ` Row ${unsure} has no balance before it and counts as money in.`}`, out)
+  }
   if (e.styles['.'].length && e.styles[','].length) {
     const fewer = e.styles['.'].length < e.styles[','].length ? '.' : ','
     add('styles-mixed', 'warning', 'Amounts are written in two styles',
@@ -51,11 +66,13 @@ export function checkEntries(p: Prepared, e: Evidence): Finding[] {
 
   checkBalances(p, e, add, money)
   for (const t of e.totals) {
-    const sum = entries.slice(0, t.after).reduce((s, x) => s + x.amount, 0)
-    if (sum === t.amount || sum === -t.amount || !t.amount) continue
+    const above = entries.slice(0, t.after)
+    const sum = above.reduce((s, x) => s + x.amount, 0)
+    const ins = above.reduce((s, x) => s + Math.max(x.amount, 0), 0)
     const since = e.totals.filter((o) => o.row < t.row).pop()?.after ?? 0
     const part = entries.slice(since, t.after).reduce((s, x) => s + x.amount, 0)
-    if (part === t.amount || part === -t.amount) continue
+    // Some ledgers count the opening balance as well, and some statements add up what went in and what went out.
+    if (!t.amount || [sum, part, sum + (p.opening ?? 0), ins, ins - sum].some((s) => Math.abs(s) === Math.abs(t.amount))) continue
     add('total-differs', 'warning', `The total in row ${t.row} does not match its rows`,
       `It says ${money(t.amount)}, but the rows above it add up to ${money(sum)}. Rows may be missing from the file.`, [t.row])
   }
@@ -72,6 +89,14 @@ export function checkEntries(p: Prepared, e: Evidence): Finding[] {
   if (e.longDecimals.length) {
     add('decimals-long', 'note', `${count(e.longDecimals.length, 'amount')} with more than ${p.scale} decimals`,
       `They come from a calculation and were rounded to ${p.scale} decimals.`, e.longDecimals)
+  }
+  if (e.voids.length) {
+    const [row, word] = e.voids[0]
+    add('never-happened', 'note', `${count(e.voids.length, 'row')} left out because no money moved`, `Row ${row} is marked "${word.slice(0, 40)}".`, e.voids.map(([r]) => r))
+  }
+  if (e.pending.length) {
+    add('pending', 'note', `${count(e.pending.length, 'row is', 'rows are')} still pending`,
+      e.pending.length === 1 ? 'It takes part in the comparison, but its date or amount may still change.' : 'They take part in the comparison, but their dates or amounts may still change.', e.pending)
   }
   const { total, balance, zero } = p.skipped
   const left = [
@@ -93,35 +118,32 @@ function checkBalances(p: Prepared, e: Evidence, add: Add, money: Money): void {
   const { entries } = p
   const known = e.balances.filter((b) => b !== null).length
   if (known >= 3 && known >= entries.length * 0.6) {
-    // Statements run either way, and some ledgers grow with debits, so all four readings are tried.
-    let best: { breaks: number[]; down: boolean; sign: number } | null = null
-    for (const down of [false, true]) {
-      for (const sign of [1, -1]) {
-        const breaks: number[] = []
-        let from = -1
-        let moved = 0
-        const order = entries.map((_, i) => (down ? entries.length - 1 - i : i))
-        for (const i of order) {
-          moved += entries[i].amount * sign
-          const balance = e.balances[i]
-          if (balance === null) continue
-          if (from >= 0 && e.balances[from]! + moved !== balance) breaks.push(i)
-          from = i
-          moved = 0
+    // Statements run either way, some ledgers grow with debits, and some files keep a balance for each currency. All readings are tried.
+    let best: [at: number, expected: number][] | null = null
+    for (const apart of p.currencies.length > 1 ? [false, true] : [false]) {
+      for (const upwards of [false, true]) {
+        for (const sign of [1, -1]) {
+          const breaks: [number, number][] = []
+          const due = new Map<string, number>()
+          for (let k = 0; k < entries.length; k++) {
+            const i = upwards ? entries.length - 1 - k : k
+            const key = apart ? entries[i].currency : ''
+            const before = due.get(key)
+            const expected = before === undefined ? null : before + entries[i].amount * sign
+            const balance = e.balances[i]
+            if (balance !== null && expected !== null && balance !== expected) breaks.push([i, expected])
+            if (balance !== null || expected !== null) due.set(key, balance ?? expected!)
+          }
+          if (!best || breaks.length < best.length) best = breaks
         }
-        if (!best || breaks.length < best.breaks.length) best = { breaks, down, sign }
       }
     }
-    const { breaks, down, sign } = best!
-    if (!breaks.length) add('balance-good', 'good', 'The running balance adds up', `All ${count(known, 'balance')} follow from the row before, so no row is missing in between.`)
-    else if (breaks.length <= Math.max(3, known * 0.1)) {
-      const i = breaks[0]
-      const before = down ? i + 1 : i - 1
-      const expected = (e.balances[before] ?? 0) + entries[i].amount * sign
-      const gap = (e.balances[i] ?? 0) - expected
+    if (!best!.length) add('balance-good', 'good', 'The running balance adds up', `All ${count(known, 'balance')} follow from the row before, so no row is missing in between.`)
+    else if (best!.length <= Math.max(3, known * 0.1)) {
+      const [i, expected] = best!.reduce((x, y) => (y[0] < x[0] ? y : x))
       add('balance-break', 'error', `The running balance breaks at row ${entries[i].row}`,
-        `It should be ${money(expected)} there but says ${money(e.balances[i]!)}, a gap of ${money(gap)}. A row is missing, changed or out of order.`,
-        breaks.map((b) => entries[b].row))
+        `It should be ${money(expected)} there but says ${money(e.balances[i]!)}, a gap of ${money(e.balances[i]! - expected)}. A row is missing, changed or out of order.`,
+        best!.map(([b]) => entries[b].row).sort((x, y) => x - y))
     }
   }
   if (p.opening !== null && p.closing !== null && entries.length) {

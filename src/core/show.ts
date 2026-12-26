@@ -1,4 +1,5 @@
-/** How numbers and dates appear on screen and in reports. */
+/** How numbers, dates and columns appear on screen and in reports. */
+import type { DayOrder, Mapping, Role } from './types'
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
@@ -23,5 +24,16 @@ export function showAmount(value: number, scale: number): string {
   // A real minus sign is easier to see than a hyphen.
   return f.format((value || 0) / 10 ** scale).replace('-', '\u2212')
 }
+
+const ROLES: Record<Role, string> = {
+  date: 'Date', valueDate: 'Value date', amount: 'Amount', debit: 'Money out', credit: 'Money in', direction: 'In or out', fee: 'Fee, taken off', status: 'Status', balance: 'Balance', currency: 'Currency', reference: 'Reference',
+}
+
+/** What a column holds. Beside two columns of amounts, a letter for in or out can only speak of the balance. */
+export const roleName = (role: Role, columns: Mapping['columns']): string =>
+  role === 'direction' && (columns.debit !== undefined || columns.credit !== undefined) ? 'Balance side' : ROLES[role]
+
+/** What 03/04 means in each order. */
+export const DAY_ORDERS: Record<DayOrder, string> = { dmy: '3 April', mdy: '4 March', ymd: 'April 2003' }
 
 export const count = (n: number, one: string, many = `${one}s`): string => `${n.toLocaleString('en')} ${n === 1 ? one : many}`

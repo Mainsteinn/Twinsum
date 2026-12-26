@@ -1,4 +1,5 @@
-const SPECIAL: Record<string, string> = { ı: 'i', ß: 'ss', ø: 'o', ł: 'l', đ: 'd', æ: 'ae', œ: 'oe', ð: 'd', þ: 'th' }
+/** The last three are the Arabic and the Persian way to write the same letter. */
+const SPECIAL: Record<string, string> = { ı: 'i', ß: 'ss', ø: 'o', ł: 'l', đ: 'd', æ: 'ae', œ: 'oe', ð: 'd', þ: 'th', ي: 'ی', ى: 'ی', ك: 'ک' }
 
 /** Lower case without accents, so "Çelik", "CELIK" and "çelik" are the same word. */
 export function fold(s: string): string {
@@ -8,9 +9,16 @@ export function fold(s: string): string {
     .toLowerCase()
     .normalize('NFKD')
     .replace(/\p{M}/gu, '')
-    .replace(/[ıßøłđæœðþ]/g, (c) => SPECIAL[c])
+    .replace(/[ıßøłđæœðþيىك]/g, (c) => SPECIAL[c])
     .normalize('NFC')
 }
+
+/** The digit 0 in Arabic, Persian, Hindi, Bengali and Thai. */
+const ZEROS = [0x660, 0x6f0, 0x966, 0x9e6, 0xe50]
+
+/** Digits of other scripts as 0 to 9. */
+export const westernDigits = (s: string): string =>
+  s.replace(/[\u0660-\u0669\u06F0-\u06F9\u0966-\u096F\u09E6-\u09EF\u0E50-\u0E59]/g, (c) => String(c.charCodeAt(0) - ZEROS.findLast((z) => z <= c.charCodeAt(0))!))
 
 const DASHES = /[^\p{L}\p{N}]+/u
 const UNSPACED = /[\u0e00-\u0e7f\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/

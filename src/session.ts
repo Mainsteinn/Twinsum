@@ -1,8 +1,9 @@
-import { asText, describeColumns, detect, finish, type Question } from './core/detect'
+import { describeColumns, headingsFrom, headingsOf } from './core/columns'
+import { detect, finish, type Question } from './core/detect'
 import { openFile } from './core/load'
 import { prepare, type Prepared } from './core/prepare'
 import { FileProblem } from './core/problem'
-import { showDay } from './core/show'
+import { roleName, showDay } from './core/show'
 import { isDay, type Cell, type Entry, type Finding, type Format, type Mapping, type Role, type Workbook } from './core/types'
 import { match } from './match'
 import { align, suggestSigns } from './match/align'
@@ -24,7 +25,7 @@ export interface FileView {
   mapping: Mapping
   questions: Question[]
   columns: { heading: string; sample: string }[]
-  preview: { line: number; cells: string[] }[]
+  preview: { line: number; cells: string[]; heading: boolean }[]
   /** Source line numbers of the rows that could hold the headings. */
   firstLines: number[]
   findings: Finding[]
@@ -62,7 +63,6 @@ interface Loaded {
 }
 
 const FORMATS: Record<Format, string> = { xlsx: 'Excel workbook', csv: 'Text table', camt: 'Bank statement (CAMT)', mt940: 'Bank statement (MT940)', ofx: 'Bank statement (OFX)', html: 'Web table' }
-const ROLE_NAMES: Record<Role, string> = { date: 'Date', valueDate: 'Value date', amount: 'Amount', debit: 'Money out', credit: 'Money in', direction: 'In or out', balance: 'Balance', currency: 'Currency', reference: 'Reference' }
 
 /** Holds the two files and does all the work on them. It runs in a worker so that the page never freezes. */
 export class Session {
@@ -175,10 +175,11 @@ export class Session {
 
   private facts(f: Loaded, label: string): FileFacts {
     const sheet = f.book.sheets[f.mapping.sheet]
-    const name = (i: number) => (f.mapping.header >= 0 && asText(sheet.rows[f.mapping.header][i])) || `Column ${i + 1}`
-    const columns = Object.entries(f.mapping.columns).map(([role, i]) => `${ROLE_NAMES[role as Role]}: ${name(i)}`)
+    const headings = headingsOf(sheet, f.mapping.header)
+    const name = (i: number) => headings[i] || `Column ${i + 1}`
+    const columns = Object.entries(f.mapping.columns).map(([role, i]) => `${roleName(role as Role, f.mapping.columns)}: ${name(i)}`)
     if (f.mapping.text.length) columns.push(`Description: ${f.mapping.text.map(name).join(', ')}`)
-    if (f.mapping.dayOrder) columns.push(`Dates such as 03/04 are read ${f.mapping.dayOrder === 'dmy' ? 'day first' : 'month first'}`)
+    if (f.mapping.dayOrder) columns.push(`Dates such as 03/04 are read ${{ dmy: 'day', mdy: 'month', ymd: 'year' }[f.mapping.dayOrder]} first`)
     if (f.mapping.decimal) columns.push(`Decimal mark: ${f.mapping.decimal === '.' ? 'point' : 'comma'}`)
     if (f.mapping.swapDays) columns.push('Days and months that a spreadsheet had swapped were put right')
     return { label, name: f.name, size: f.bytes.length, hash: f.hash, format: FORMATS[f.book.format], notes: [...f.book.notes, `Sheet ${sheet.name}`], columns, findings: f.prepared.findings }
@@ -188,6 +189,7 @@ export class Session {
     const sheet = f.book.sheets[f.mapping.sheet]
     const { prepared: p, mapping } = f
     const from = Math.max(0, mapping.header - 2)
+    const headings = headingsFrom(sheet, mapping.header)
     const totals = p.currencies.map((currency) => {
       const list = p.entries.filter((e) => e.currency === currency)
       return { currency, sum: list.reduce((s, e) => s + e.amount, 0), count: list.length }
@@ -197,7 +199,7 @@ export class Session {
       sheets: f.book.sheets.map((s) => ({ name: s.name, rows: s.rows.length, hidden: !!s.hidden })),
       mapping, questions: f.questions, recalled: f.recalled,
       columns: describeColumns(sheet, mapping.header).map((c) => ({ heading: c.heading, sample: c.sample })),
-      preview: sheet.rows.slice(from, from + 14).map((r, i) => ({ line: sheet.lines?.[from + i] ?? from + i + 1, cells: r.map(showCell) })),
+      preview: sheet.rows.slice(from, from + 14).map((r, i) => ({ line: sheet.lines?.[from + i] ?? from + i + 1, cells: r.map(showCell), heading: from + i >= headings && from + i <= mapping.header })),
       firstLines: sheet.rows.slice(0, 40).map((_, i) => sheet.lines?.[i] ?? i + 1),
       findings: p.findings, entries: p.entries.length, left: Object.values(p.skipped).reduce((n, l) => n + l.length, 0) - p.skipped.heading.length,
       scale: p.scale, totals: totals.sort((x, y) => y.count - x.count), period: period(p.entries),

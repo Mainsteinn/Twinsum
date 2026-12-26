@@ -94,6 +94,17 @@ describe('a saved setup', () => {
     const w = await next.open(0, 'dec.csv', bytes(december))
     expect(w).toMatchObject({ recalled: true, questions: [], mapping: { columns: { date: 2, debit: 4, credit: 3, reference: 0 }, text: [1], dayOrder: 'dmy', decimal: ',' } })
   })
+  it('remembers headings over two rows, fees and status', async () => {
+    const rows = ';;Out;In;;;\n01.12.2026;a;;100,00;1,00;Paid;99,00\n02.12.2026;b;40,00;;0,00;Paid;59,00\n03.12.2026;c;;5,00;0,50;Paid;63,50'
+    const s = new Session()
+    const v = await s.open(0, 'nov.csv', bytes(`Datum;Text;Cash;;Fee;Status;Balance\n${rows}`))
+    expect(v.mapping).toMatchObject({ header: 1, columns: { date: 0, debit: 2, credit: 3, fee: 4, status: 5, balance: 6 }, text: [1] })
+    expect(v.totals[0].sum).toBe(6350)
+    const next = new Session()
+    next.useSetup(s.saveSetup(USUAL))
+    const w = await next.open(0, 'dec.csv', bytes(`Account 7;;;;;;\nDatum;Text;Cash;;Fee;Status;Balance\n${rows}`))
+    expect(w).toMatchObject({ recalled: true, mapping: { header: 2, columns: { date: 0, debit: 2, credit: 3, fee: 4, status: 5, balance: 6 } } })
+  })
   it('steps aside when the file has other columns', async () => {
     const s = new Session()
     await s.open(0, 'nov.csv', bytes(november))

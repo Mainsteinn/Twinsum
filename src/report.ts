@@ -182,7 +182,7 @@ function settingsSheet({ a, b, result, rules, signs, created }: ReportInput): Wr
   return { name: 'Settings', widths: [28, 100], rows, freeze: 1 }
 }
 
-const LEFT_OUT: Record<SkipReason, string> = { heading: 'Heading', total: 'Total', balance: 'Opening or closing balance', 'no-amount': 'No amount', zero: 'Amount of zero', unreadable: 'Amount could not be read' }
+const LEFT_OUT: Record<SkipReason, string> = { heading: 'Heading', total: 'Total', balance: 'Opening or closing balance', void: 'Declined, failed or cancelled', 'no-amount': 'No amount', zero: 'Amount of zero', unreadable: 'Amount could not be read' }
 
 /** One file in a clean form: real dates, plain numbers, one row per entry. */
 export function buildClean(f: FileFacts, p: Prepared): Uint8Array {

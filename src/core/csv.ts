@@ -1,3 +1,4 @@
+import { dayOf } from './dates'
 import { cut } from './limits'
 import type { Row, Sheet, Workbook } from './types'
 
@@ -178,5 +179,22 @@ export function readCsv({ text, encoding }: Decoded): Workbook {
   const delimiter = hint ? hint[1] : findDelimiter(text)
   const { rows, lines } = parseCsv(hint ? text.slice(hint[0].length) : text, delimiter)
   const sheet: Sheet = { name: '', rows, lines: hint ? lines.map((l) => l + 1) : lines }
-  return { format: 'csv', sheets: [sheet], notes: [`Text encoding ${encoding}`, `Columns separated by ${DELIMITER_NAMES[delimiter] ?? delimiter}`] }
+  const notes = [`Text encoding ${encoding}`, `Columns separated by ${DELIMITER_NAMES[delimiter] ?? delimiter}`]
+  if (addYears(rows)) notes.push('DATEV file, whose first line gives the year of its days')
+  return { format: 'csv', sheets: [sheet], notes }
+}
+
+/** The DATEV format writes 2 November as 0211 and names the start of the fiscal year once, in field 13 of its first line. */
+function addYears(rows: Row[]): boolean {
+  const [first, headings] = rows
+  const start = /^(EXTF|DTVF)$/.test(String(first?.[0])) && /^(\d{4})(\d\d)\d\d$/.exec(String(first[12]))
+  const at = headings?.indexOf('Belegdatum') ?? -1
+  if (!start || at < 0) return false
+  for (let i = 2; i < rows.length; i++) {
+    const [, day, month] = /^(\d{1,2})(\d\d)$/.exec(String(rows[i][at])) ?? []
+    // A fiscal year that starts in July ends in the next calendar year.
+    const known = month ? dayOf(Number(start[1]) + (month < start[2] ? 1 : 0), Number(month), Number(day)) : null
+    if (known !== null) rows[i][at] = { day: known }
+  }
+  return true
 }

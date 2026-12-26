@@ -121,7 +121,7 @@ describe('open rows', () => {
 
 describe('two files with different habits', () => {
   const file = (entries: Entry[], currencies: string[], scale = 2): Prepared =>
-    ({ entries, scale, currencies, findings: [], skipped: { heading: [], total: [], balance: [], 'no-amount': [], zero: [], unreadable: [] }, opening: null, closing: null })
+    ({ entries, scale, currencies, findings: [], skipped: { heading: [], total: [], balance: [], void: [], 'no-amount': [], zero: [], unreadable: [] }, opening: null, closing: null })
   const a = list('12-01 10.01 _ a', '12-02 20.02 _ b', '12-03 -5.00 _ c')
   it('notices reversed signs', () => {
     const b = file(a.map((e) => ({ ...e, amount: -e.amount })), ['EUR'])

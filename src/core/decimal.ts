@@ -1,3 +1,4 @@
+import { westernDigits } from './text'
 import type { DecimalMark } from './types'
 
 /**
@@ -15,7 +16,7 @@ export interface Amount {
 }
 
 const SYMBOLS: Record<string, string> = {
-  '€': 'EUR', '£': 'GBP', '₺': 'TRY', TL: 'TRY', '₹': 'INR', RS: 'INR', '₽': 'RUB', 'РУБ': 'RUB', '₩': 'KRW',
+  '€': 'EUR', '£': 'GBP', '₺': 'TRY', '円': 'JPY', '원': 'KRW', 'ГРН': 'UAH', TL: 'TRY', '₹': 'INR', RS: 'INR', '₽': 'RUB', 'РУБ': 'RUB', '₩': 'KRW',
   '₪': 'ILS', '₫': 'VND', '₴': 'UAH', '₦': 'NGN', '₱': 'PHP', '฿': 'THB', '₸': 'KZT', '₼': 'AZN', '₾': 'GEL',
   '₡': 'CRC', '₲': 'PYG', '₵': 'GHS', '₭': 'LAK', '₮': 'MNT', '৳': 'BDT', US$: 'USD', A$: 'AUD', AU$: 'AUD',
   C$: 'CAD', CA$: 'CAD', NZ$: 'NZD', HK$: 'HKD', S$: 'SGD', R$: 'BRL', NT$: 'TWD', MX$: 'MXN', 'ZŁ': 'PLN',
@@ -32,19 +33,9 @@ export function currencyOf(word: string): string | null {
   return SYMBOLS[w] ?? null
 }
 
-const OTHER_DIGITS = /[\u0660-\u0669\u06F0-\u06F9\u0966-\u096F]/g
-
-/** Arabic, Persian and Hindi digits as 0 to 9. */
-function westernDigit(c: string): string {
-  const code = c.charCodeAt(0)
-  return String(code - (code >= 0x966 ? 0x966 : code >= 0x6f0 ? 0x6f0 : 0x660))
-}
-
 /** One spelling for each kind of digit, space, minus sign and apostrophe. */
 function tidy(s: string): string {
-  return s
-    .normalize('NFKC')
-    .replace(OTHER_DIGITS, westernDigit)
+  return westernDigits(s.normalize('NFKC'))
     .replace(/\u066B/g, '.')
     .replace(/[\u066C]/g, "'")
     .replace(/[\u2010-\u2015\u2212\uFE63\uFF0D]/g, '-')
@@ -61,9 +52,17 @@ interface Pieces {
   mark: Amount['mark']
 }
 
+/** Every amount is looked at twice, first for its style and then for its value. */
+let last: { raw: string; pieces: Pieces | null } = { raw: '', pieces: null }
+
 function split(raw: string): Pieces | null {
+  if (raw !== last.raw) last = { raw, pieces: /^\d[\d.,]*$/.test(raw) && raw.length < 60 ? { negative: false, body: raw.replace(/[.,]$/, ''), currency: '', mark: '' } : take(raw) }
+  return last.pieces
+}
+
+function take(raw: string): Pieces | null {
   // In "Rs.500" the dot belongs to the abbreviation, not to the number.
-  const s = tidy(raw).replace(/(\p{L})\./gu, '$1 ').trim()
+  const s = tidy(raw).replace(/(\p{L})\./gu, '$1 ').replace(/\((\p{L}{1,2})\)$/u, '$1').trim()
   if (s.length > 60) return null
   const m = /^([^0-9.,]*)([.,]?[0-9][0-9., ']*)([^0-9]*)$/.exec(s)
   if (!m) return null
@@ -84,9 +83,10 @@ function split(raw: string): Pieces | null {
     for (const word of side.replace(/[-+()]/g, ' ').trim().split(' ')) {
       if (!word) continue
       const w = word.toUpperCase()
-      if (w === 'CR' || w === 'DR' || w === 'C' || w === 'D') {
+      // "S" and "H" in German, "B" and "A" in Turkish. After whole numbers such letters mean something else.
+      if (/^[CD]R?$/.test(w) || (/^[SHBA]$/.test(w) && /[.,]\d\d$/.test(body))) {
         if (mark) return null
-        mark = w[0] === 'C' ? 'CR' : 'DR'
+        mark = /^[CHA]/.test(w) ? 'CR' : 'DR'
         continue
       }
       const code = currencyOf(word)
@@ -174,6 +174,19 @@ export function toScale(a: Amount, scale: number): Scaled | null {
   if (!Number.isSafeInteger(value)) return null
   return { value: a.negative && value !== 0 ? -value : value, rounded }
 }
+
+/** The sum of two amounts, exact, or null when it is too large to stay so. */
+export function plus(a: Amount, b: Amount): Amount | null {
+  const scale = Math.max(a.decimals, b.decimals)
+  const [x, y] = [toScale(a, scale), toScale(b, scale)]
+  const sum = x && y ? x.value + y.value : NaN
+  return Number.isSafeInteger(sum) ? { negative: sum < 0, digits: String(Math.abs(sum)), decimals: scale, currency: a.currency || b.currency, mark: '' } : null
+}
+
+export const turned = (a: Amount): Amount => ({ ...a, negative: !a.negative })
+
+/** The side that a mark beside the number stands for: 1 for credit, -1 for debit, 0 without a mark. */
+export const sideOf = (a: Amount | null): number => (a?.mark === 'CR' ? 1 : a?.mark === 'DR' ? -1 : 0)
 
 /** Plain decimal text such as "-1234.50", exact, for files. */
 export function toPlain(value: number | bigint, scale: number): string {

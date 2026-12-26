@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { defineConfig, type Plugin } from 'vite'
-import { APP, SOURCE, VERSION } from './src/app'
+import { APP, SOURCE, VERSION } from './src/app.ts'
 
 /** The page may load its own files and nothing else. The browser refuses every other request, also those of the worker. */
 const POLICY = [

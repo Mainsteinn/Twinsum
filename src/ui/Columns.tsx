@@ -1,11 +1,9 @@
-import type { Mapping, Role } from '../core/types'
+import { DAY_ORDERS, roleName } from '../core/show'
+import type { DayOrder, Mapping, Role } from '../core/types'
 import type { FileView } from '../session'
 import { Dialog } from './Dialog'
 
-const ROLES: [Role | 'text' | '', string][] = [
-  ['', 'Not used'], ['date', 'Date'], ['amount', 'Amount'], ['debit', 'Money out'], ['credit', 'Money in'], ['direction', 'In or out'], ['reference', 'Reference'], ['text', 'Description'],
-  ['currency', 'Currency'], ['balance', 'Balance'], ['valueDate', 'Value date'],
-]
+const ROLES: (Role | 'text' | '')[] = ['', 'date', 'amount', 'debit', 'credit', 'direction', 'reference', 'text', 'currency', 'fee', 'status', 'balance', 'valueDate']
 const ENCODINGS = [['', 'Found automatically'], ['utf-8', 'UTF-8'], ['windows-1252', 'Western Europe'], ['windows-1250', 'Central Europe'], ['windows-1251', 'Cyrillic'], ['windows-1253', 'Greek'], ['windows-1254', 'Turkish'], ['windows-1255', 'Hebrew'],
   ['windows-1256', 'Arabic'], ['windows-1257', 'Baltic'], ['windows-874', 'Thai'], ['shift_jis', 'Japanese'], ['gb18030', 'Chinese, simplified'], ['big5', 'Chinese, traditional'], ['euc-kr', 'Korean'], ['utf-16le', 'UTF-16']]
 
@@ -23,13 +21,10 @@ export function Columns({ file, close, adjust, reopen }: { file: FileView; close
       delete columns.debit
       delete columns.credit
     }
-    if (role === 'debit' || role === 'credit') {
-      delete columns.amount
-      delete columns.direction
-    }
+    if (role === 'debit' || role === 'credit') delete columns.amount
     adjust({ columns, text: text.sort((x, y) => x - y) })
   }
-  const heading = file.preview.length && mapping.header >= 0 ? file.preview[Math.min(2, mapping.header)] : null
+  const named = (role: Role | 'text' | ''): string => (role === '' ? 'Not used' : role === 'text' ? 'Description' : roleName(role, mapping.columns))
   return (
     <Dialog title={file.name} close={close} wide>
       <div class="fields">
@@ -53,7 +48,7 @@ export function Columns({ file, close, adjust, reopen }: { file: FileView; close
         )}
         {mapping.dayOrder && (
           <label>03/04 means
-            <select value={mapping.dayOrder} onChange={(e) => adjust({ dayOrder: e.currentTarget.value as 'dmy' | 'mdy' })}><option value="dmy">3 April</option><option value="mdy">4 March</option></select>
+            <select value={mapping.dayOrder} onChange={(e) => adjust({ dayOrder: e.currentTarget.value as DayOrder })}>{Object.entries(DAY_ORDERS).map(([v, label]) => <option key={v} value={v}>{label}</option>)}</select>
           </label>
         )}
         {mapping.decimal && (
@@ -68,14 +63,14 @@ export function Columns({ file, close, adjust, reopen }: { file: FileView; close
             <tr><th>Row</th>{file.columns.map((c, i) => (
               <th key={i} class={roleOf(i) ? 'used' : ''}>
                 <select aria-label={`Column ${c.heading || i + 1} holds`} value={roleOf(i)} onChange={(e) => set(i, e.currentTarget.value)}>
-                  {ROLES.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+                  {ROLES.map((role) => <option key={role} value={role}>{named(role)}</option>)}
                 </select>
               </th>
             ))}</tr>
           </thead>
           <tbody>
             {file.preview.map((r) => (
-              <tr key={r.line} class={r === heading ? 'heading' : ''}>
+              <tr key={r.line} class={r.heading ? 'heading' : ''}>
                 <th>{r.line}</th>{file.columns.map((_, i) => <td key={i} class={roleOf(i) ? 'used' : ''}><bdi>{r.cells[i]}</bdi></td>)}
               </tr>
             ))}

@@ -44,11 +44,13 @@ export type Role =
   | 'debit'
   | 'credit'
   | 'direction'
+  | 'fee'
+  | 'status'
   | 'balance'
   | 'currency'
   | 'reference'
 
-export type DayOrder = 'dmy' | 'mdy'
+export type DayOrder = 'dmy' | 'mdy' | 'ymd'
 export type DecimalMark = '.' | ','
 
 /** How one sheet turns into entries. This is also what a saved recipe stores for each file. */
@@ -89,3 +91,6 @@ export interface Finding {
 
 export const isDay = (c: Cell | undefined): c is Day => typeof c === 'object' && c !== null
 export const isBlank = (c: Cell | undefined): boolean => c == null || (typeof c === 'string' && c.trim() === '')
+export const asText = (c: Cell | undefined): string => (c == null || isDay(c) ? '' : String(c).trim())
+/** A dash or "n/a" is how people write "nothing". */
+export const isNothing = (c: Cell | undefined): boolean => isBlank(c) || (typeof c === 'string' && /^\s*([-–—.*]+|n\/?a|null|nil|none)\s*$/i.test(c))

@@ -126,6 +126,21 @@ describe('what a file leaves open is asked, not guessed', () => {
       05/12/2026,c,3.50`)
     expect(p.questions).toEqual([{ id: 'dayOrder', sample: '03/12/2026', hint: 'dmy' }])
   })
+  it.each<[string, string[], string, string[]]>([
+    ['a month with the year first', ['26/11/02', '26/11/16', '26/11/27', '26/11/30'], 'ymd', ['2026-11-02', '2026-11-30']],
+    ['the year first over a change of year, newest on top', ['26.01.03', '26.01.02', '25.12.31', '25.12.15', '25.11.02'], 'ymd', ['2025-11-02', '2026-01-03']],
+    ['a year that no day could be', ['69/11/02', '69/11/16', '69/11/30'], 'ymd', ['2026-11-02', '2026-11-30']],
+    ['rates on the 26th of each month', ['26/10/24', '26/11/24', '26/12/24', '26/01/25', '26/02/25', '26/01/26', '26/02/27'], 'dmy', ['2024-10-26', '2027-02-26']],
+    ['rates in every quarter', ['15/01/24', '15/04/24', '15/07/24', '15/10/24', '15/01/25', '15/04/25', '15/01/26'], 'dmy', ['2024-01-15', '2026-01-15']],
+    ['a month with the day first', ['02/11/26', '16/11/26', '27/11/26', '30/11/26'], 'dmy', ['2026-11-02', '2026-11-30']],
+    ['a month with the month first', ['11/02/26', '11/16/26', '11/27/26', '11/30/26'], 'mdy', ['2026-11-02', '2026-11-30']],
+  ])('reads short years in %s', (_, days, order, [first, last]) => {
+    const p = read(`Date,Text,Amount\n${days.map((d, i) => `${d},Text ${i},${i + 1}.50`).join('\n')}`)
+    expect(p.questions).toEqual([])
+    expect(p.mapping.dayOrder).toBe(order)
+    const found = p.rows.map((r) => r[0] as string).sort()
+    expect([found[0], found[found.length - 1]]).toEqual([first, last])
+  })
   it('asks what 1,234 means', () => {
     const p = read(`
       Date,Text,Amount
@@ -142,6 +157,140 @@ describe('what a file leaves open is asked, not guessed', () => {
     const p = read(book)
     expect(p.questions).toEqual([{ id: 'swapped', sample: '2026-03-04', hint: 'yes' }])
     expect(read(book, { swapDays: true }).rows.map((r) => r[0])).toEqual(['2026-04-03', '2026-04-05', '2026-04-12', '2026-04-13', '2026-04-14', '2026-04-30'])
+  })
+})
+
+describe('what a row is worth', () => {
+  it('takes off the fee when the balance does so as well', () => {
+    const p = read(`
+      Date,Description,Amount,Fee,Balance
+      2026-12-01,a,100.00,1.50,98.50
+      2026-12-02,b,-20.00,0.00,78.50
+      2026-12-03,c,50.00,0.75,127.75`)
+    expect(p.mapping.columns.fee).toBe(3)
+    expect(p.rows.map((r) => r[1])).toEqual([9850, -2000, 4925])
+    expect(p.ids).toContain('balance-good')
+  })
+  it('leaves out payments that never happened and names those on their way', () => {
+    const p = read(`
+      Date,Description,Amount,Status
+      2026-12-01,a,100.00,Completed
+      2026-12-02,b,20.00,Declined
+      2026-12-03,c,50.00,Pending`)
+    expect(p.rows.map((r) => r[1])).toEqual([10000, 5000])
+    expect(p.skipped.void).toEqual([3])
+    expect(p.findings.find((f) => f.id === 'never-happened')).toMatchObject({ level: 'note', rows: [3] })
+    expect(p.findings.find((f) => f.id === 'pending')).toMatchObject({ level: 'note', rows: [4] })
+  })
+  it('lets a minus beside a letter take a booking back', () => {
+    const p = read(`
+      Date,Text,S/H,Amount
+      2026-12-01,sale,H,100.00
+      2026-12-02,sale taken back,H,-100.00
+      2026-12-03,rent,S,40.00`)
+    expect(p.rows.map((r) => r[1])).toEqual([10000, -10000, -4000])
+  })
+  it('counts a minus only once when a letter repeats it', () => {
+    const p = read(`
+      Date,Text,Type,Amount
+      2026-12-01,sale,Credit,100.00
+      2026-12-02,rent,Debit,-40.00`)
+    expect(p.rows.map((r) => r[1])).toEqual([10000, -4000])
+  })
+  it('reads a letter for the side only where it is one', () => {
+    const signs = (heading: string, letters: string) =>
+      read([`Date,Text,${heading},Amount`, ...[...letters].map((l, i) => `2026-12-0${i + 1},entry ${i},${l},10.00`)].join('\n')).rows.map((r) => Math.sign(r[1] as number)).join()
+    expect(signs('Type', 'CDC')).toBe('1,-1,1')
+    expect(signs('B/A', 'ABB')).toBe('1,-1,-1')
+    expect(signs('E/A', 'EAA')).toBe('1,-1,-1')
+    expect(signs('Soll/Haben-Kennzeichen', 'SSS')).toBe('-1,-1,-1')
+    expect(signs('Cost centre', 'ABB')).toBe('1,1,1')
+    expect(signs('Class', 'ABC')).toBe('1,1,1')
+    expect(signs('Type', 'DDD')).toBe('1,1,1')
+  })
+  it('takes money in from the side that raises the balance', () => {
+    const bank = (rows: string) => read(`Date,Text,Debit,Credit,Balance\n${rows}`).rows.map((r) => r[1])
+    expect(bank('2026-12-01,sale,,100.00,100.00\n2026-12-02,rent,40.00,,60.00\n2026-12-03,sale,,5.00,65.00')).toEqual([10000, -4000, 500])
+    expect(bank('2026-12-01,sale,100.00,,100.00\n2026-12-02,rent,,40.00,60.00\n2026-12-03,sale,5.00,,65.00')).toEqual([10000, -4000, 500])
+  })
+  it('takes the sign from the balance where the amounts carry none', () => {
+    const p = read(`
+      Date,Text,Amount,Balance
+      2026-12-01,sale,100.00,600.00
+      2026-12-02,rent,40.00,560.00
+      2026-12-03,sale,5.00,565.00`)
+    expect(p.rows.map((r) => r[1])).toEqual([10000, -4000, 500])
+    expect(p.findings.find((f) => f.id === 'signs-shown')).toMatchObject({ level: 'note', rows: [3], detail: expect.stringContaining('Row 2 has no balance before it') })
+    expect(p.ids).toContain('balance-good')
+    const newestFirst = read('Date,Text,Amount,Balance\n2026-12-03,sale,5.00,565.00\n2026-12-02,rent,40.00,560.00\n2026-12-01,sale,100.00,600.00')
+    expect(newestFirst.rows.map((r) => r[1])).toEqual([500, -4000, 10000])
+    // Only the balance before the first row tells that it is money in.
+    const wallet = read('Date,Type,Amount,Bal before,Bal after\n2026-12-01,top-up,100.00,500.00,600.00\n2026-12-02,payment,40.00,600.00,560.00\n2026-12-03,payment,5.00,560.00,555.00')
+    expect(wallet.rows.map((r) => r[1])).toEqual([10000, -4000, -500])
+    expect(wallet.findings.find((f) => f.id === 'signs-shown')?.detail).not.toContain('no balance before it')
+    // Payments that lower a debt agree among themselves.
+    const debt = read('Date,Text,Payment,Balance\n2026-12-01,a,100.00,900.00\n2026-12-02,b,100.00,800.00\n2026-12-03,c,50.00,750.00')
+    expect(debt.rows.map((r) => r[1])).toEqual([10000, 10000, 5000])
+    expect(debt.ids).not.toContain('signs-shown')
+  })
+  it('tells the balance after a row from the one before it', () => {
+    const p = read(`
+      Day,Before,Down,Up,After,About
+      2026-12-01,500.00,,100.00,600.00,sale one
+      2026-12-02,600.00,40.00,,560.00,rent for December
+      2026-12-03,560.00,,5.00,565.00,sale two`)
+    expect(p.mapping.columns).toMatchObject({ debit: 2, credit: 3, balance: 4 })
+    const alone = read('Day,Before,Down,Up,About\n2026-12-01,500.00,,100.00,sale one\n2026-12-02,600.00,40.00,,rent for December\n2026-12-03,560.00,,5.00,sale two')
+    expect(alone.rows.map((r) => r[1])).toEqual([10000, -4000, 500])
+  })
+  it('takes the currency from the heading of the amounts', () => {
+    expect(read('Date,Text,Amount (GBP)\n2026-12-01,a,1.50\n2026-12-02,b,2.50').currencies).toEqual(['GBP'])
+    expect(read('Date;Text;Betrag €\n2026-12-01;a;1,50\n2026-12-02;b;2,50').currencies).toEqual(['EUR'])
+    expect(read('Date,Text,Amount (GBP)\n2026-12-01,a,$1.50\n2026-12-02,b,$2.50').currencies).toEqual(['$'])
+  })
+  it('gives a row the date and the title that stand above it once', () => {
+    const p = read(`
+      Supplier,Date,Invoice,Amount
+      Orion Ltd,,,
+      ,2026-12-01,INV-1,100.00
+      ,,INV-2,50.00
+      ,,INV-3,25.00
+      Stationer,,,
+      ,2026-12-05,INV-9,10.00`)
+    expect(p.rows).toEqual([
+      ['2026-12-01', 10000, '', 'INV-1', 'Orion Ltd'], ['2026-12-01', 5000, '', 'INV-2', 'Orion Ltd'],
+      ['2026-12-01', 2500, '', 'INV-3', 'Orion Ltd'], ['2026-12-05', 1000, '', 'INV-9', 'Stationer'],
+    ])
+    expect(p.findings.find((f) => f.id === 'date-carried')?.rows).toEqual([4, 5])
+    expect(p.ids).not.toContain('date-missing')
+  })
+  it('does not guess a date where the rows are in no order', () => {
+    const p = read(`
+      Date,Text,Amount
+      2026-12-05,a,1.50
+      ,b,2.50
+      2026-12-01,c,3.50
+      ,d,4.50
+      2026-12-09,e,5.50`)
+    expect(p.findings.find((f) => f.id === 'date-missing')?.rows).toEqual([3, 5])
+  })
+  it('knows a sum under the rows without a word beside it', () => {
+    const p = read(`
+      Date,Text,Amount
+      2026-12-01,a,100.00
+      2026-12-02,b,50.00
+      ,,150.00
+      2026-12-03,c,10.00
+      ,,160.00`)
+    expect(p.skipped.total).toEqual([4, 6])
+    expect(p.entries).toHaveLength(3)
+  })
+  it('says a text once that a file holds twice', () => {
+    const p = read(`
+      Date,Name,Description,Amount
+      2026-12-01,Orion Ltd,ORION LTD INV 42,1.50
+      2026-12-02,City Power,November,2.50`)
+    expect(p.rows.map((r) => r[4])).toEqual(['ORION LTD INV 42', 'City Power November'])
   })
 })
 
@@ -180,6 +329,11 @@ describe('checks', () => {
   it('compares the totals written in the file', () => {
     const p = statement(['2026-12-01,A1,x,100.00,', '2026-12-02,A2,y,50.00,', ',,Total,175.00,'])
     expect(p.findings.find((x) => x.id === 'total-differs')!.detail).toContain('150.00')
+  })
+  it('knows totals of what went in, of what went out and rows of turnover', () => {
+    const p = statement(['2026-12-01,A1,x,100.00,', '2026-12-02,A2,y,-30.00,', '2026-12-31,,Turnover,30.00,', ',,Total debits,30.00,', ',,Total credits,100.00,'])
+    expect(p.skipped.total).toEqual([4, 5, 6])
+    expect(p.ids).not.toContain('total-differs')
   })
   it('checks a bank file against its own balances', () => {
     const file = (amount: string) => `:20:X\n:25:1\n:60F:C261201EUR100,00\n:61:2612011201C${amount}NTRFA1\n:62F:C261202EUR150,00\n-`

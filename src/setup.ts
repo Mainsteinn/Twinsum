@@ -1,6 +1,7 @@
+import { headingsOf } from './core/columns'
 import { finish } from './core/detect'
 import { fold } from './core/text'
-import type { DayOrder, DecimalMark, Mapping, Role, Row, Sheet, Workbook } from './core/types'
+import type { DayOrder, DecimalMark, Mapping, Role, Sheet, Workbook } from './core/types'
 import type { Signs } from './match/types'
 
 /** What the person can choose about the comparison. */
@@ -38,17 +39,13 @@ export interface Setup {
   rules: Rules
 }
 
-const heading = (row: Row, i: number): string => (typeof row[i] === 'string' ? fold(row[i] as string).replace(/\s+/g, ' ').trim() : '')
+const namesOf = (sheet: Sheet, header: number): string[] => headingsOf(sheet, header).map((h) => fold(h).replace(/\s+/g, ' ').trim())
 
 export function rememberFile(book: Workbook, m: Mapping): SavedFile {
   const sheet = book.sheets[m.sheet]
   const headed = m.header >= 0
-  const place = (i: number): Place => {
-    if (!headed) return ['', i]
-    const row = sheet.rows[m.header]
-    const name = heading(row, i)
-    return [name, row.slice(0, i).filter((_, k) => heading(row, k) === name).length]
-  }
+  const names = namesOf(sheet, m.header)
+  const place = (i: number): Place => (headed ? [names[i] ?? '', names.slice(0, i).filter((n) => n === (names[i] ?? '')).length] : ['', i])
   return {
     sheet: sheet.name,
     headed,
@@ -76,12 +73,11 @@ export function applySaved(book: Workbook, saved: SavedFile): ReturnType<typeof 
 }
 
 function locate(sheet: Sheet, index: number, header: number, saved: SavedFile): Mapping | null {
-  const row = header >= 0 ? sheet.rows[header] : null
+  const names = namesOf(sheet, header)
   const find = ([name, nth]: Place): number => {
-    if (!row) return sheet.rows.some((r) => nth < r.length) ? nth : -1
+    if (header < 0) return sheet.rows.some((r) => nth < r.length) ? nth : -1
     let seen = 0
-    for (let i = 0; i < row.length; i++) if (heading(row, i) === name && seen++ === nth) return i
-    return -1
+    return names.findIndex((n) => n === name && seen++ === nth)
   }
   const columns: Mapping['columns'] = {}
   for (const [role, place] of Object.entries(saved.columns)) {
@@ -94,7 +90,7 @@ function locate(sheet: Sheet, index: number, header: number, saved: SavedFile): 
   return { sheet: index, header, columns, text, dayOrder: null, decimal: null, swapDays: null }
 }
 
-const ROLES: Role[] = ['date', 'valueDate', 'amount', 'debit', 'credit', 'direction', 'balance', 'currency', 'reference']
+const ROLES: Role[] = ['date', 'valueDate', 'amount', 'debit', 'credit', 'direction', 'fee', 'status', 'balance', 'currency', 'reference']
 
 /** Reads a saved setup. Nothing in it is trusted: anything that does not fit makes it invalid. */
 export function parseSetup(text: string): Setup | null {
@@ -117,9 +113,10 @@ export function parseSetup(text: string): Setup | null {
       if (!isPlace(place)) return null
       columns[role] = place
     }
+    if (columns.amount && (columns.debit || columns.credit)) return null
     files.push({
       sheet: f.sheet, headed: f.headed !== false, columns, text: f.text,
-      dayOrder: f.dayOrder === 'dmy' || f.dayOrder === 'mdy' ? f.dayOrder : null,
+      dayOrder: f.dayOrder === 'dmy' || f.dayOrder === 'mdy' || f.dayOrder === 'ymd' ? f.dayOrder : null,
       decimal: f.decimal === '.' || f.decimal === ',' ? f.decimal : null,
     })
   }

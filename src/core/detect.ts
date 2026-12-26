@@ -1,7 +1,8 @@
-import { isoOf, readDate } from './dates'
+import { findColumns, goesOn, headingsOf, isDate, isNumber } from './columns'
+import { fullYear, isoOf, readDate, settle } from './dates'
 import { currencyOf, decimalEvidence, parseAmount } from './decimal'
-import { direction, labelScores } from './labels'
-import { isBlank, isDay, type Cell, type DayOrder, type DecimalMark, type Mapping, type Role, type Row, type Sheet, type Workbook } from './types'
+import { labelScores } from './labels'
+import { asText, isBlank, isDay, type Cell, type DayOrder, type DecimalMark, type Mapping, type Role, type Sheet, type Workbook } from './types'
 
 export interface Question {
   id: 'dayOrder' | 'decimal' | 'swapped'
@@ -9,66 +10,6 @@ export interface Question {
   sample: string
   /** The answer that fits better, if anything hints at one. */
   hint: string | null
-}
-
-export interface Column {
-  index: number
-  heading: string
-  filled: number
-  days: number
-  numbers: number
-  /** Share of filled cells that look like a day, a number and so on. */
-  distinct: number
-  fractions: number
-  negatives: number
-  sample: string
-}
-
-export const asText = (c: Cell | undefined): string => (c == null || isDay(c) ? '' : String(c).trim())
-
-/** A dash or "n/a" is how people write "nothing". */
-export const isNothing = (c: Cell | undefined): boolean => isBlank(c) || (typeof c === 'string' && /^\s*([-–—.*]+|n\/?a|null|nil|none)\s*$/i.test(c))
-
-export const isNumber = (c: Cell | undefined): boolean => {
-  if (typeof c === 'number') return true
-  if (typeof c !== 'string') return false
-  const s = c.trim()
-  // A leading zero or a very long run of digits is an identifier.
-  if (/^0\d+$/.test(s) || /^\d{12,}$/.test(s)) return false
-  return parseAmount(s, '.') !== null || parseAmount(s, ',') !== null
-}
-
-export const isDate = (c: Cell | undefined): boolean => isDay(c) || (typeof c === 'string' && readDate(c) !== null)
-
-/** Up to `count` rows spread over the whole sheet, so a long file is judged by more than its first page. */
-function spread(rows: Row[], from: number, count = 400): Row[] {
-  const n = rows.length - from
-  if (n <= count) return rows.slice(from)
-  const head = rows.slice(from, from + count / 2)
-  const step = (n - count / 2) / (count / 2)
-  for (let i = 0; i < count / 2; i++) head.push(rows[Math.floor(from + count / 2 + i * step)])
-  return head
-}
-
-export function describeColumns(sheet: Sheet, header: number): Column[] {
-  const rows = spread(sheet.rows, header + 1)
-  const width = Math.min(Math.max(0, ...rows.map((r) => r.length), sheet.rows[header]?.length ?? 0), 200)
-  return Array.from({ length: width }, (_, index) => {
-    const cells = rows.map((r) => r[index]).filter((c) => !isNothing(c))
-    const seen = new Set(cells.map((c) => (isDay(c) ? c.day : String(c))))
-    const first = cells[0]
-    return {
-      index,
-      heading: header >= 0 ? asText(sheet.rows[header][index]) : '',
-      filled: cells.length,
-      days: cells.length ? cells.filter(isDate).length / cells.length : 0,
-      numbers: cells.length ? cells.filter(isNumber).length / cells.length : 0,
-      distinct: cells.length ? seen.size / cells.length : 0,
-      fractions: cells.filter((c) => /[.,]\d{1,2}$/.test(String(c))).length,
-      negatives: cells.filter((c) => /^\s*[-(\u2212]|-\s*$/.test(String(c))).length,
-      sample: first === undefined || isDay(first) ? '' : String(first),
-    }
-  })
 }
 
 /** The row that names the columns. Exports often have a title, an address or a period above it. */
@@ -91,105 +32,7 @@ export function findHeader(sheet: Sheet): number {
       bestScore = score
     }
   }
-  return best
-}
-
-/** Finds what each column holds, from its heading and from its content. */
-export function findColumns(sheet: Sheet, header: number): Pick<Mapping, 'columns' | 'text'> {
-  const all = describeColumns(sheet, header)
-  const scores = all.map((c) => labelScores(c.heading))
-  const columns: Partial<Record<Role, number>> = {}
-  const taken = new Set<number>()
-  const take = (role: Role, index: number | undefined) => {
-    if (index === undefined) return
-    columns[role] = index
-    taken.add(index)
-  }
-  /** The best free column for a role; a known heading wins over a similar one, and the first wins a tie. */
-  const pick = (role: Role | 'text', fits: (c: Column) => boolean, least = 1): number | undefined => {
-    let found: number | undefined
-    let top = least - 0.5
-    all.forEach((c, i) => {
-      const s = (scores[i][role] ?? 0) - ((scores[i].other ?? 0) > (scores[i][role] ?? 0) ? 1.5 : 0)
-      if (!taken.has(i) && s > top && fits(c)) {
-        found = i
-        top = s
-      }
-    })
-    return found
-  }
-  const isDays = (c: Column) => c.filled > 0 && c.days >= 0.6
-  const isNumbers = (c: Column) => c.filled > 0 && c.numbers >= 0.6 && c.days < 0.6
-  const maybeNumbers = (c: Column) => c.filled === 0 || isNumbers(c)
-
-  take('date', pick('date', isDays) ?? all.find(isDays)?.index)
-  take('valueDate', pick('valueDate', isDays))
-
-  const balance = pick('balance', isNumbers)
-  if (balance !== undefined) taken.add(balance)
-  const debit = pick('debit', maybeNumbers, 2)
-  const credit = pick('credit', maybeNumbers, 2)
-  let amount = pick('amount', isNumbers)
-  const both = debit !== undefined && credit !== undefined && debit !== credit
-  // A full amount column beside debit and credit is usually the same figure without its sign.
-  if (both) {
-    take('debit', debit)
-    take('credit', credit)
-  } else {
-    const free = (c: Column) => !taken.has(c.index) && isNumbers(c) && !scores[c.index].other
-    amount ??= pick('debit', isNumbers, 2) ?? pick('credit', isNumbers, 2) ??
-      all.filter(free).sort((a, b) => b.negatives - a.negatives || b.fractions - a.fractions || a.index - b.index)[0]?.index
-    take('amount', amount)
-  }
-  if (balance !== undefined) columns.balance = balance
-  else {
-    const found = all.find((c) => !taken.has(c.index) && isNumbers(c) && runsOn(sheet, header, columns, c.index))
-    take('balance', found?.index)
-  }
-
-  const rows = spread(sheet.rows, header + 1)
-  const share = (i: number, test: (s: string) => boolean) => {
-    const cells = rows.map((r) => asText(r[i])).filter(Boolean)
-    return cells.length ? cells.filter(test).length / cells.length : 0
-  }
-  const codes = all.filter((c) => !taken.has(c.index) && c.filled > 0)
-  take('currency', codes.find((c) => share(c.index, (s) => s.length <= 4 && currencyOf(s) !== null) > 0.9)?.index)
-  if (!both) {
-    take('direction', codes.find((c) => !taken.has(c.index) && share(c.index, (s) => direction(s) !== 0) > 0.95)?.index)
-  }
-  const wordy = (c: Column) => c.filled > 0 && c.days < 0.6
-  take('reference', pick('reference', wordy) ??
-    all.find((c) => !taken.has(c.index) && wordy(c) && !scores[c.index].text && !scores[c.index].other && c.distinct > 0.9 &&
-      share(c.index, (s) => /\d/.test(s) && s.length <= 24 && !/\s\S+\s/.test(s)) > 0.9 && c.numbers < 1)?.index)
-
-  const isText = (c: Column) => !taken.has(c.index) && c.filled > 0 && c.days < 0.6 && c.numbers < 0.6
-  let text = all.filter((c) => isText(c) && (scores[c.index].text ?? 0) >= 1).map((c) => c.index)
-  if (!text.length) {
-    const longest = all.filter((c) => isText(c) && !scores[c.index].other)
-      .sort((a, b) => share(b.index, (s) => s.length > 10) - share(a.index, (s) => s.length > 10))[0]
-    if (longest) text = [longest.index]
-  }
-  return { columns, text }
-}
-
-/** Whether a column adds up as the running balance of the amounts beside it. */
-function runsOn(sheet: Sheet, header: number, columns: Mapping['columns'], at: number): boolean {
-  const value = (r: Row, i: number | undefined) => {
-    const c = i === undefined ? null : r[i]
-    if (typeof c === 'number') return c
-    if (typeof c !== 'string') return 0
-    const a = parseAmount(c, decimalEvidence(c) === 'comma' ? ',' : '.')
-    return a ? Number(`${a.negative ? '-' : ''}${a.digits}e-${a.decimals}`) : 0
-  }
-  const rows = sheet.rows.slice(header + 1, header + 40)
-  let good = 0
-  for (let i = 1; i < rows.length; i++) {
-    const move = columns.amount !== undefined ? value(rows[i], columns.amount) : value(rows[i], columns.credit) - value(rows[i], columns.debit)
-    const before = columns.amount !== undefined ? value(rows[i - 1], columns.amount) : value(rows[i - 1], columns.credit) - value(rows[i - 1], columns.debit)
-    const step = value(rows[i], at) - value(rows[i - 1], at)
-    if (Math.abs(step) > 0.004 && (Math.abs(Math.abs(step) - Math.abs(move)) < 0.005 || Math.abs(Math.abs(step) - Math.abs(before)) < 0.005)) good++
-  }
-  return rows.length > 3 && good >= (rows.length - 1) * 0.7
+  return best >= 0 && goesOn(rows, best) ? best + 1 : best
 }
 
 function* cellsOf(sheet: Sheet, mapping: Pick<Mapping, 'header' | 'columns'>, roles: Role[]): Generator<Cell> {
@@ -204,7 +47,7 @@ export function findDayOrder(sheet: Sheet, mapping: Pick<Mapping, 'header' | 'co
   let dmy = 0
   let mdy = 0
   let open: string | null = null
-  const seen: { a: number; b: number; year: number }[] = []
+  const seen: { a: number; b: number; c: number }[] = []
   for (const c of cellsOf(sheet, mapping, ['date', 'valueDate'])) {
     if (typeof c !== 'string') continue
     const w = readDate(c)
@@ -214,30 +57,73 @@ export function findDayOrder(sheet: Sheet, mapping: Pick<Mapping, 'header' | 'co
     else if (w.a !== w.b) open ??= c.trim()
     seen.push(w)
   }
+  if (yearFirst(seen)) return { order: 'ymd', question: null }
   if (dmy || mdy) return { order: dmy >= mdy ? 'dmy' : 'mdy', question: null }
   if (!open) return { order: seen.length ? 'dmy' : null, question: null }
   // Statements cover a short, sorted period. The order that gives fewer months is the likelier one.
-  const months = (key: 'a' | 'b') => new Set(seen.map((w) => w.year * 12 + w[key])).size
+  const months = (key: 'a' | 'b') => new Set(seen.map((w) => fullYear(w.c) * 12 + w[key])).size
   const hint = months('b') < months('a') ? 'dmy' : months('a') < months('b') ? 'mdy' : null
   return { order: null, question: { id: 'dayOrder', sample: open, hint } }
+}
+
+/** In 26/11/30 the year stands first when the last number keeps changing, the first hardly does, and the days then follow each other. */
+function yearFirst(seen: { a: number; b: number; c: number }[]): boolean {
+  if (seen.length < 3 || seen.some((w) => w.c > 31 || settle(w, 'ymd') === null)) return false
+  if (seen.some((w) => w.a > 31)) return true
+  const kinds = (key: 'a' | 'c') => new Set(seen.map((w) => w[key])).size
+  const turns = (order: DayOrder) => {
+    const days = seen.map((w) => settle(w, order))
+    if (days.includes(null)) return Infinity
+    const steps = days.slice(1).map((d, i) => Math.sign(d! - days[i]!)).filter(Boolean)
+    return steps.filter((s, i) => i && s !== steps[i - 1]).length
+  }
+  const [first, last] = [turns('ymd'), Math.min(turns('dmy'), turns('mdy'))]
+  return seen.every((w) => w.a > 9) && kinds('c') > kinds('a') && (first < last || (first === last && kinds('c') > 2 * kinds('a')))
 }
 
 /** Reads all amounts to find which mark comes before the cents. */
 export function findDecimal(sheet: Sheet, mapping: Pick<Mapping, 'header' | 'columns'>): { decimal: DecimalMark | null; question: Question | null } {
   let dot = 0
   let comma = 0
-  let open: string | null = null
-  for (const c of cellsOf(sheet, mapping, ['amount', 'debit', 'credit', 'balance'])) {
+  let short = false
+  const open = new Map<string, string>()
+  const currencies = new Set<string>()
+  for (const c of cellsOf(sheet, mapping, ['amount', 'debit', 'credit', 'balance', 'fee'])) {
     if (typeof c !== 'string') continue
     const e = decimalEvidence(c)
     if (e === 'dot') dot++
     else if (e === 'comma') comma++
-    else if (e === 'either') open ??= c.trim()
+    else if (e === 'either') {
+      const mark = c.includes('.') ? '.' : ','
+      if (!open.has(mark)) open.set(mark, c.trim())
+      if (currencies.size < 5) currencies.add(parseAmount(c, mark)?.currency ?? '')
+    } else if (/^\D*[1-9]\d{0,2}\D*$/.test(c)) short = true
   }
   if (dot || comma) return { decimal: dot >= comma ? '.' : ',', question: null }
-  if (!open) return { decimal: null, question: null }
-  return { decimal: null, question: { id: 'decimal', sample: open, hint: null } }
+  if (!open.size) return { decimal: null, question: null }
+  const [[mark, sample]] = open
+  if (open.size === 1) {
+    const heading = headingsOf(sheet, mapping.header)
+    // No country that writes in these scripts puts a comma before the cents.
+    if (/[\u0590-\u05ff\u0900-\u097f\u0e00-\u0e7f\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/.test(heading.join(''))) return { decimal: '.', question: null }
+    for (const c of cellsOf(sheet, mapping, ['currency'])) {
+      if (currencies.size > 5) break
+      currencies.add(currencyOf(asText(c)) ?? '')
+    }
+    for (const role of ['amount', 'debit', 'credit', 'balance'] as const) {
+      const i = mapping.columns[role]
+      for (const w of i === undefined ? [] : (heading[i] ?? '').split(/[^\p{L}\p{Sc}]+/u)) currencies.add(currencyOf(w) ?? '')
+    }
+    currencies.delete('')
+    // Three digits after the mark are thousands where money has two decimals, and beside a number such as 640 without any.
+    if ((short || currencies.size) && [...currencies].every((c) => decimalsOf(c) < 3)) return { decimal: mark === '.' ? ',' : '.', question: null }
+  }
+  return { decimal: null, question: { id: 'decimal', sample, hint: null } }
 }
+
+/** How many decimals a currency has. A symbol that several countries share stands for one with two or none. */
+const decimalsOf = (currency: string): number =>
+  /^[A-Z]{3}$/.test(currency) ? new Intl.NumberFormat('en', { style: 'currency', currency }).resolvedOptions().maximumFractionDigits ?? 2 : 2
 
 /**
  * A spreadsheet set to month-first dates turns 03/04/2026 into 4 March and leaves 26/04/2026 as text.

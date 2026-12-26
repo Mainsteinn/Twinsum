@@ -28,8 +28,8 @@ Closing the books, checking a payment provider or moving to a new system all com
 
 | | |
 |---|---|
-| **Reads real exports** | Excel, CSV and pasted rows, plus the bank formats CAMT.053, MT940 and OFX. It finds the header below a letterhead, leaves out subtotals and carried balances, and recognises column names in more than 20 languages. |
-| **Any country's numbers** | 1,234.50, 1.234,50, 1 234,50, 1'234.50, 12,34,567.00, (99.00) and 99.00- all mean what they should. When a file alone cannot tell whether 03/04 is March or April, it asks. |
+| **Reads real exports** | Excel, CSV and pasted rows, plus the bank formats CAMT.053, MT940 and OFX. It finds the header below a letterhead, leaves out subtotals, carried balances and failed payments, and recognises column names in about 40 languages. Where a file has a running balance, that balance proves which columns hold the money, and which amounts went out if they carry no sign. |
+| **Any country's numbers and dates** | 1,234.50, 1.234,50, 1 234,50, 1'234.50, 12,34,567.00, (99.00) and 99.00- all mean what they should. Dates too: 30 Kasım 2026, 令和8年11月30日 and Thailand's 30/11/2569 are all read as the same day. When a file alone cannot tell whether 03/04 is March or April, it asks. |
 | **Checks each file first** | Running balances that break, closing balances that do not follow, rows entered twice, one reference used twice, numbers missing from a series, long numbers that a spreadsheet has rounded, dates and amounts that stand out. |
 | **One to one, one to many** | A payment that covers three invoices, a card payout that holds a weekend of sales, an entry and its reversal. |
 | **Explains the misses** | Swapped digits, a wrong sign, a misplaced decimal mark, a deducted fee, a late booking. Each proposal says why, and you accept or refuse it with one key. |
@@ -76,6 +76,8 @@ Measured on generated files whose true answer is known, about 6,000 payments of 
 
 The files imitate bank texts, delays, batches, fees and typing errors, but they are not real books. Yours will differ, so read what it proposes before you accept it. The generator is in [`tests/world.ts`](tests/world.ts).
 
+Reading is tested too, on 159 layouts of banks, payment providers and accounting programs from 73 countries and regions, each as text and as a spreadsheet would save it ([`tests/layouts.ts`](tests/layouts.ts)). Of the 41 added last, 38 were read correctly at the first try. They imitate such files with invented data, so a real one can still be read wrongly. The page always shows which column it took for what, and you can change each of them.
+
 Comparing 100,000 rows with 89,000 takes about 5 seconds in Chromium on a 2.1 GHz processor.
 
 ## Your files stay with you
@@ -104,6 +106,7 @@ Then open http://localhost:4173. The finished page is the folder `dist/`, plain 
 - TypeScript and [Preact](https://preactjs.com). Reading, checking and matching run in a web worker, so the page stays responsive.
 - Money is counted in whole cents, or in whatever the smallest unit of the file is, so sums never pick up rounding errors.
 - The Excel, CAMT.053, MT940 and OFX readers and the Excel writer are part of this project. The only other libraries in the page are Preact and [fflate](https://github.com/101arrowz/fflate) for ZIP.
+- Days without a year, as in DATEV files, take it from the first line of the file. Dates of the Buddhist, Persian, Islamic (Umm al-Qura) and Taiwanese calendars and of Japanese eras are converted.
 - Pairs are weighed as in record linkage, and the best assignment within each group of rivals is found with the Hungarian algorithm.
 - Your decisions are kept as a list and replayed on the original match, so every step can be undone and rows that you linked stay linked when the rules change.
 
