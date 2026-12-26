@@ -64,6 +64,7 @@ interface Pieces {
 function split(raw: string): Pieces | null {
   // In "Rs.500" the dot belongs to the abbreviation, not to the number.
   const s = tidy(raw).replace(/(\p{L})\./gu, '$1 ').trim()
+  if (s.length > 60) return null
   const m = /^([^0-9.,]*)([.,]?[0-9][0-9., ']*)([^0-9]*)$/.exec(s)
   if (!m) return null
   let negative = false

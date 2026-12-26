@@ -3,6 +3,7 @@ import { dayOf, fromSerial, isoOf, readDate, settle } from './dates'
 import { currencyOf, decimalEvidence, fromNumber, parseAmount, toScale, type Amount } from './decimal'
 import { asText, isNothing } from './detect'
 import { CLOSING, direction, OPENING, TOTAL, TOTAL_ALONE } from './labels'
+import { cut } from './limits'
 import { fold } from './text'
 import { isBlank, isDay, type Cell, type DecimalMark, type Entry, type Finding, type Mapping, type Row, type Workbook } from './types'
 
@@ -67,7 +68,7 @@ export function prepare(book: Workbook, mapping: Mapping, today: number): Prepar
   const at = (r: Row, i: number | undefined) => (i === undefined ? null : r[i])
   const debits = columns.debit === undefined ? [] : sheet.rows.slice(mapping.header + 1).map((r) => r[columns.debit!]).filter((c) => !isNothing(c))
   // Some files already write a minus in the debit column.
-  const debitsSigned = debits.length > 0 && debits.every((c) => /^\s*[-(\u2212]|^0*[.,]?0*$/.test(String(c)))
+  const debitsSigned = debits.length > 0 && debits.every((c) => /^\s*[-(\u2212]|^[0.,]*$/.test(String(c)))
 
   for (let i = 0; i <= mapping.header; i++) skipped.heading.push(line(i))
   const heading = mapping.header >= 0 ? JSON.stringify(sheet.rows[mapping.header]) : ''
@@ -106,7 +107,7 @@ export function prepare(book: Workbook, mapping: Mapping, today: number): Prepar
     if (cells.every(isNothing)) {
       const last = drafts[drafts.length - 1]
       // Long descriptions often run on in the next row.
-      if (last && isNothing(dateCell) && text && !reference && isNothing(at(r, columns.balance))) last.text += ` ${text}`
+      if (last && isNothing(dateCell) && text && !reference && isNothing(at(r, columns.balance))) last.text = cut(`${last.text} ${text}`)
       skipped['no-amount'].push(row)
       continue
     }

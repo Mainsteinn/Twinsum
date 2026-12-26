@@ -20,7 +20,8 @@ const formats = new Map<number, Intl.NumberFormat>()
 export function showAmount(value: number, scale: number): string {
   let f = formats.get(scale)
   if (!f) formats.set(scale, (f = new Intl.NumberFormat('en', { minimumFractionDigits: 2, maximumFractionDigits: Math.max(2, scale) })))
-  return f.format((value || 0) / 10 ** scale)
+  // A real minus sign is easier to see than a hyphen.
+  return f.format((value || 0) / 10 ** scale).replace('-', '\u2212')
 }
 
 export const count = (n: number, one: string, many = `${one}s`): string => `${n.toLocaleString('en')} ${n === 1 ? one : many}`

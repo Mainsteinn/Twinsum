@@ -43,7 +43,7 @@ const LOOKUP = Object.entries(NAMES).map(([label, names]) => [label as Label, ne
 export function labelScores(heading: string): Partial<Record<Label, number>> {
   const h = fold(heading).replace(/\s+/g, ' ').trim()
   const scores: Partial<Record<Label, number>> = {}
-  if (!h) return scores
+  if (!h || h.length > 200) return scores
   // "Amount (EUR)", "Debit EUR", "Saldo in EUR"
   const bare = h.replace(/\s*[([].*?[)\]]\s*/g, ' ').replace(/\s+(in\s+)?(eur|usd|gbp|try|tl|chf|pln|sek|nok|dkk|inr|brl|cny|jpy|aud|cad|local currency|lcy|fcy)$/, '').trim()
   const parts = bare.split(/[\s/_.:-]+/).filter((w) => w.length > 2)

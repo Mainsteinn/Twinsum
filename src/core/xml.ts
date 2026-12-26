@@ -1,3 +1,5 @@
+import { FileProblem } from './problem'
+
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' }
 
 /** Replaces character references. Entities a file defines for itself are left as text, so none can expand. */
@@ -36,9 +38,9 @@ export function scan(xml: string, on: Handler): void {
         on.text(xml.slice(lt + 9, stop < 0 ? end : stop))
         at = stop < 0 ? end : stop + 3
       } else {
-        const bracket = xml.indexOf('[', lt)
-        const gt = xml.indexOf('>', lt)
-        at = bracket >= 0 && bracket < gt ? after(xml, ']>', bracket) : after(xml, '>', lt)
+        at = after(xml, '>', lt)
+        const bracket = xml.slice(lt, at).indexOf('[')
+        if (bracket >= 0) at = after(xml, ']>', lt + bracket)
       }
       continue
     }
@@ -108,6 +110,7 @@ export function tree(xml: string): Node {
   const stack = [root]
   scan(xml, {
     open(name, attributes, empty) {
+      if (stack.length > 200) throw new FileProblem('This bank file is damaged. Download it again from your bank.')
       const node: Node = { name, attributes, children: [], text: '' }
       stack[stack.length - 1].children.push(node)
       if (!empty) stack.push(node)

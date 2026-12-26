@@ -153,5 +153,5 @@ export class State {
 /** "INV-1001" and "INV-1002" come from one series, so they cannot be the same document. */
 function sameSeries(x: string, y: string): boolean {
   const shape = (s: string) => fold(s).trim().replace(/\d/g, '9')
-  return /\p{L}.*\d{2}/u.test(x) && shape(x) === shape(y) && fold(x) !== fold(y)
+  return /^\P{L}*\p{L}.*\d{2}/u.test(x) && shape(x) === shape(y) && fold(x) !== fold(y)
 }

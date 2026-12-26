@@ -1,5 +1,6 @@
 import { decimalEvidence, parseAmount } from './decimal'
 import { dayOf } from './dates'
+import { cut } from './limits'
 import { FileProblem } from './problem'
 import type { Balance, Row, Sheet, Statement, Workbook } from './types'
 import { all, attribute, textAt, tree, unescapeXml, type Node } from './xml'
@@ -18,7 +19,7 @@ interface Line {
 
 function toSheet(name: string, statement: Statement, entries: Line[]): Sheet {
   const cell = (day: number | null) => (day === null ? null : { day })
-  const rows: Row[] = entries.map((e) => [cell(e.booked ?? e.value), cell(e.value), e.amount, e.currency, e.reference, e.description])
+  const rows: Row[] = entries.map((e) => [cell(e.booked ?? e.value), cell(e.value), e.amount, e.currency, cut(e.reference), cut(e.description)])
   return { name, rows: [[...BANK_HEADER], ...rows], statement }
 }
 

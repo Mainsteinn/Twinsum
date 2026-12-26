@@ -79,7 +79,7 @@ export function checkEntries(p: Prepared, e: Evidence): Finding[] {
     balance.length ? count(balance.length, 'balance row') : '',
     zero.length ? count(zero.length, 'row') + ' with an amount of zero' : '',
   ].filter(Boolean)
-  if (left.length) add('left-out', 'note', `${left.join(', ')} left out`, 'They are not transactions, so they take no part in the comparison.', [...total, ...balance, ...zero].sort((a, b) => a - b))
+  if (left.length) add('left-out', 'note', `${left.join(', ')} left out`, total.length + balance.length + zero.length === 1 ? 'It is not a transaction, so it takes no part in the comparison.' : 'They are not transactions, so they take no part in the comparison.', [...total, ...balance, ...zero].sort((a, b) => a - b))
   for (const n of e.notes.filter((n) => /hidden|pending/.test(n))) add('file-note', 'note', n, '')
   const order: Level[] = ['error', 'warning', 'good', 'note']
   return found.sort((a, b) => order.indexOf(a.level) - order.indexOf(b.level))

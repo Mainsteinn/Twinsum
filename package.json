@@ -12,10 +12,12 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@fontsource-variable/atkinson-hyperlegible-next": "^6.0.0",
     "fflate": "^0.8.4",
     "preact": "^11.3.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.63.0",
     "@types/node": "^22.20.8",
     "fast-check": "^5.0.1",
     "typescript": "^7.1.2",

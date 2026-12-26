@@ -1,11 +1,11 @@
 import { strFromU8, unzipSync } from 'fflate'
 import { dayOf, fromSerial } from './dates'
+import { MAX_FILE, placer, tooLarge } from './limits'
 import { FileProblem } from './problem'
 import type { Cell, Row, Sheet, Workbook } from './types'
 import { attribute, scan } from './xml'
 
-const MAX_PART = 400_000_000
-const MAX_TOTAL = 900_000_000
+const MAX_TOTAL = 2 * MAX_FILE
 
 /** Unpacks the parts whose names pass. Sizes are checked before anything is unpacked, so a zip bomb never opens. */
 function unpack(file: Uint8Array, wanted: (name: string) => boolean): Map<string, string> {
@@ -14,8 +14,7 @@ function unpack(file: Uint8Array, wanted: (name: string) => boolean): Map<string
     filter: (f) => {
       if (!wanted(clean(f.name))) return false
       total += f.originalSize
-      if (f.originalSize > MAX_PART || total > MAX_TOTAL)
-        throw new FileProblem('This workbook is too large to open here. Split it into smaller files, or save the sheet as CSV.')
+      if (f.originalSize > MAX_FILE || total > MAX_TOTAL) throw tooLarge()
       return true
     },
   })
@@ -143,15 +142,8 @@ function readSheet(xml: string, strings: string[], kinds: Kind[], shift: number)
   let kind: Kind = 'number'
   let value = ''
   let collecting = false
-  let filled = false
+  const place = placer()
 
-  const put = () => {
-    const cell = toCell()
-    if (cell === null || cell === '') return
-    while (row.length < column) row.push(null)
-    row[column] = cell
-    filled = true
-  }
   const toCell = (): Cell => {
     if (type === 'inlineStr') return unescapeCell(value)
     if (value === '') return null
@@ -182,16 +174,17 @@ function readSheet(xml: string, strings: string[], kinds: Kind[], shift: number)
       } else if (name === 'v' || name === 't') collecting = !empty
       else if (name === 'row') {
         row = []
-        filled = false
         column = -1
-        line = Number(attribute(raw, 'r') ?? line + 1)
+        line = Number(attribute(raw, 'r')) || line + 1
         if (/^(1|true)$/.test(attribute(raw, 'hidden') ?? '') && !empty) hidden++
       }
     },
     close(name) {
-      if (name === 'c') put()
-      else if (name === 'v' || name === 't') collecting = false
-      else if (name === 'row' && filled) {
+      if (name === 'c') {
+        const cell = toCell()
+        if (cell !== null && cell !== '') place(row, column, cell)
+      } else if (name === 'v' || name === 't') collecting = false
+      else if (name === 'row' && row.length) {
         rows.push(row)
         lines.push(line)
       }

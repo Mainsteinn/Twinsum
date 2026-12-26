@@ -51,7 +51,7 @@ export function codes(reference: string, text: string, day: number | null = null
         if (n.length >= 4) out.add(`#${n}`)
       }
     }
-    for (const m of flat.matchAll(/(\p{L}{2,9})[ .:#-]{0,3}(\d{1,12})(?![\d.,/-]*\d)/gu)) {
+    for (const m of flat.matchAll(/(\p{L}{2,9})[ .:#-]{0,3}(\d{1,12})(?![\d.,/-]{0,20}\d)/gu)) {
       if (DOCUMENT.test(m[1])) out.add(`#${m[2].replace(/^0+/, '') || '0'}`)
     }
   }

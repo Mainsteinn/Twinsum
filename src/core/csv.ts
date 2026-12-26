@@ -1,3 +1,4 @@
+import { cut } from './limits'
 import type { Row, Sheet, Workbook } from './types'
 
 export interface Decoded {
@@ -130,7 +131,7 @@ export function parseCsv(text: string, delimiter: string, limit = Infinity): { r
         value = text.slice(from, at)
       }
       if (!filled && value.trim() !== '') filled = true
-      row.push(value === '' ? null : value)
+      row.push(value === '' ? null : cut(value))
       if (at < end && text.charCodeAt(at) === comma) {
         at++
         if (at < end) continue

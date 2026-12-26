@@ -25,6 +25,8 @@ export interface FileView {
   questions: Question[]
   columns: { heading: string; sample: string }[]
   preview: { line: number; cells: string[] }[]
+  /** Source line numbers of the rows that could hold the headings. */
+  firstLines: number[]
   findings: Finding[]
   entries: number
   left: number
@@ -36,6 +38,8 @@ export interface FileView {
 }
 
 export interface Comparison {
+  /** What the two files are called in the result and in the report. */
+  names: [string, string]
   a: Entry[]
   b: Entry[]
   scale: number
@@ -140,14 +144,14 @@ export class Session {
     const both = align(a, b, signs)
     const { kept, banned } = standing(decisions)
     const settings = { days: rules.days, tolerance: Math.round(rules.tolerance * 10 ** both.scale), percent: rules.percent, groupSize: rules.sums ? 8 : 1 }
-    this.last = { ...both, signs, rules, base: match(both.a, both.b, both.scale, settings, kept, banned) }
+    this.last = { ...both, names: this.labels(), signs, rules, base: match(both.a, both.b, both.scale, settings, kept, banned) }
     return this.last
   }
 
   report(decisions: readonly Decision[]): Uint8Array {
     const c = this.last
     if (!c) throw new Error('Nothing has been compared yet')
-    const [a, b] = this.labels()
+    const [a, b] = c.names
     return buildReport({
       a: this.facts(this.get(0), a), b: this.facts(this.get(1), b), aligned: c, result: apply(c.base, decisions),
       rules: c.rules, signs: c.signs, created: new Date(),
@@ -194,6 +198,7 @@ export class Session {
       mapping, questions: f.questions, recalled: f.recalled,
       columns: describeColumns(sheet, mapping.header).map((c) => ({ heading: c.heading, sample: c.sample })),
       preview: sheet.rows.slice(from, from + 14).map((r, i) => ({ line: sheet.lines?.[from + i] ?? from + i + 1, cells: r.map(showCell) })),
+      firstLines: sheet.rows.slice(0, 40).map((_, i) => sheet.lines?.[i] ?? i + 1),
       findings: p.findings, entries: p.entries.length, left: Object.values(p.skipped).reduce((n, l) => n + l.length, 0) - p.skipped.heading.length,
       scale: p.scale, totals: totals.sort((x, y) => y.count - x.count), period: period(p.entries),
     }
@@ -208,7 +213,7 @@ const today = (): number => Math.floor(Date.now() / 86_400_000)
 export function labelsFor(a: string, b: string): [string, string] {
   const short = (s: string) => {
     const name = s.replace(/\.[a-z0-9]{2,4}$/i, '').replace(/[_\s]+/g, ' ').trim() || 'File'
-    return name.slice(0, 23).trim()
+    return name.length > 23 ? `${name.slice(0, 22).trim()}…` : name
   }
   const [x, y] = [short(a), short(b)]
   return x.toLowerCase() === y.toLowerCase() ? [`${x.slice(0, 19)} (1)`, `${y.slice(0, 19)} (2)`] : [x, y]
