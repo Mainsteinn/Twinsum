@@ -78,7 +78,7 @@ The files imitate bank texts, delays, batches, fees and typing errors, but they 
 
 Reading is tested too, on 159 layouts of banks, payment providers and accounting programs from 73 countries and regions, each as text and as a spreadsheet would save it ([`tests/layouts.ts`](tests/layouts.ts)). Of the 41 added last, 38 were read correctly at the first try. They imitate such files with invented data, so a real one can still be read wrongly. The page always shows which column it took for what, and you can change each of them.
 
-Comparing 100,000 rows with 89,000 takes about 5 seconds in Chromium on a 2.1 GHz processor.
+Comparing 100,000 rows with 89,000 takes 5 to 6 seconds on a 2.1 GHz processor, in Chromium, Firefox and WebKit alike.
 
 ## Your files stay with you
 

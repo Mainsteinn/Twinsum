@@ -75,7 +75,7 @@ test('compares the sample files, takes decisions and writes the report', async (
   await counts(page, '1', '5', '36', '1')
 
   const report = await saved(page, 'Download report')
-  expect(report.name).toMatch(/^Reconciliation \d{4}-\d\d-\d\d\.xlsx$/)
+  expect(report.name).toMatch(/^Reconciliation[ _]\d{4}-\d\d-\d\d\.xlsx$/) // some builds of WebKit write _ for the space
   const summary = openFile(report.bytes).sheets[0].rows
   expect(summary.find((r) => r[0] === 'Adds up')?.[1]).toBe('Yes')
 })

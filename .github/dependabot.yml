@@ -16,6 +16,10 @@ updates:
       interval: monthly
     cooldown:
       default-days: 7
+    ignore:
+      # These describe the oldest Node.js that the project supports.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     groups:
       packages:
         patterns: ["*"]
