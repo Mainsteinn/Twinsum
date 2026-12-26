@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { APP } from '../app'
 import { MAX_FILE, tooLarge } from '../core/limits'
 import { count } from '../core/show'
 import { apply } from '../match/decide'
 import type { Decision } from '../match/types'
+import { SAMPLES } from '../sample'
 import type { Comparison, FileView, Slot } from '../session'
 import { USUAL, type Rules } from '../setup'
-import { APP } from '../app'
 import { ask } from './Dialog'
 import { engine, whenCrashed } from './engine'
 import { Files } from './Files'
@@ -159,10 +160,7 @@ export function App() {
 
   const result = useMemo(() => comparison && apply(comparison.base, decisions), [comparison, decisions])
 
-  const samples = async () => {
-    const { SAMPLES } = await import('../sample')
-    SAMPLES.forEach((s, i) => void work(i as Slot, s.name, () => engine.open(i as Slot, s.name, s.make())))
-  }
+  const samples = () => SAMPLES.forEach((s, i) => void work(i as Slot, s.name, () => engine.open(i as Slot, s.name, s.make())))
 
   const download = async (name: string, step: () => Promise<Uint8Array | string>, type: string) => {
     setWriting(true)

@@ -22,10 +22,12 @@ const LIKELY = { strong: 'Likely', fair: 'Possible', weak: 'Uncertain' }
 function useSorted({ comparison: { a, b }, finds, byAmount }: ListProps, groups: Group[], byStrength: boolean, rule = ''): Group[] {
   return useMemo(() => {
     const size = (g: Group) => Math.max(0, ...g.a.map((i) => Math.abs(a[i].amount)), ...g.b.map((j) => Math.abs(b[j].amount)))
-    const day = (g: Group) => (g.a.length ? a[g.a[0]] : b[g.b[0]]).day ?? Infinity
+    const day = (g: Group) => (g.a.length ? a[g.a[0]] : b[g.b[0]]).day ?? 4e5
+    // An entry and its reversal change no total, so they come last among their equals.
+    const likely = (g: Group) => ORDER[g.strength] * 1e6 + (g.a.length && g.b.length ? 0 : 5e5) + day(g)
     return groups
       .filter((g) => (!rule || g.rule === rule) && (g.a.some((i) => finds('a', i)) || g.b.some((j) => finds('b', j))))
-      .map((g) => ({ g, key: byAmount ? -size(g) : byStrength ? ORDER[g.strength] * 1e6 + (day(g) === Infinity ? 9e5 : day(g)) : day(g) }))
+      .map((g) => ({ g, key: byAmount ? -size(g) : byStrength ? likely(g) : day(g) }))
       .sort((x, y) => x.key - y.key)
       .map((x) => x.g)
   }, [a, b, groups, finds, byAmount, rule])

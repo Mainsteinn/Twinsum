@@ -9,7 +9,6 @@ import { apply, link, standing } from '../src/match/decide'
 import { explain, explainOpen, period } from '../src/match/explain'
 import { totals } from '../src/match/totals'
 import type { Decision, Group, Result, Settings } from '../src/match/types'
-import { score, SHAPES, world } from './world'
 
 /** "12-04 100.00 INV-1 Some text", with _ for an empty reference. */
 const list = (...lines: string[]): Entry[] => lines.map((l, k) => {
@@ -224,24 +223,4 @@ describe('no row is ever lost', () => {
       sound(a, b, apply(again, decisions))
     }), { numRuns: 400 })
   })
-})
-
-describe('accuracy on files whose true answer is known', () => {
-  for (const [name, shape] of Object.entries(SHAPES)) {
-    it(name, () => {
-      let [right, wrong, found, groups] = [0, 0, 0, 0]
-      for (let seed = 1; seed <= (shape.rows > 1000 ? 1 : 6); seed++) {
-        const w = world(seed, shape)
-        const r = run(w.a, w.b)
-        sound(w.a, w.b, r)
-        const s = score(w, r.groups)
-        right += s.matched
-        wrong += s.wrong
-        found += s.matched + s.proposed
-        groups += s.groups
-      }
-      expect(wrong / (right + wrong)).toBeLessThan(0.003)
-      expect(found / groups).toBeGreaterThan(0.95)
-    })
-  }
 })

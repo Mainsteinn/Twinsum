@@ -136,6 +136,14 @@ base('cannot open a connection, neither the page nor its worker', async ({ page 
   expect(others.map((r) => r.failure()?.errorText)).toEqual(others.map(() => 'csp'))
 })
 
+test('works with the internet switched off', async ({ page, context }) => {
+  await page.evaluate(() => document.fonts.ready.then(() => {}))
+  await context.setOffline(true)
+  await samples(page)
+  await counts(page, '4', '5', '33', '1')
+  expect((await saved(page, 'Download report')).bytes.length).toBeGreaterThan(5000)
+})
+
 test('lets the columns and the rules be changed', async ({ page }) => {
   await give(page, 'First file', csv('a.csv', `Date,Text,Net,Gross
     2026-01-02,One,10.00,12.00

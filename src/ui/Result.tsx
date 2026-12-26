@@ -71,7 +71,7 @@ export function Result({ comparison, result, files, rules, busy, steps, setSteps
     <main class="result" aria-busy={busy}>
       <h1 class="hidden" tabIndex={-1} ref={title}>Result</h1>
       {sums.slice(0, SHOWN).map(proof)}
-      {sums.length > SHOWN && <details class="more"><summary>{count(sums.length - SHOWN, 'more currency', 'more currencies')}</summary>{sums.slice(SHOWN).map(proof)}</details>}
+      {sums.length > SHOWN && <details class="others"><summary>{count(sums.length - SHOWN, 'more currency', 'more currencies')}</summary>{sums.slice(SHOWN).map(proof)}</details>}
       {comparison.signs !== 'same' && (
         <p class="signs">
           {comparison.signs === 'reversed' ? `${names[1]} counts money the other way round, so its signs were turned to compare.` : 'One file has no minus signs, so signs were ignored.'}

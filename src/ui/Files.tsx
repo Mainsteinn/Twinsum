@@ -1,4 +1,5 @@
 import { useRef, useState } from 'preact/hooks'
+import { APP, SOURCE, VERSION } from '../app'
 import type { Question } from '../core/detect'
 import { count, showSpan } from '../core/show'
 import type { Mapping } from '../core/types'
@@ -186,7 +187,8 @@ const About = () => (
       <div><dt>Pairs one row with one, or with many</dt><dd>It finds the payment that covers three invoices and the deposit that holds a weekend of sales. Whatever is uncertain waits for your decision, with the reasons beside it.</dd></div>
       <div><dt>Proves the result</dt><dd>Every row ends up in exactly one place, so both totals always connect to the cent. The Excel report shows the same proof with live formulas.</dd></div>
       <div><dt>Works again next month</dt><dd>Save your setup once and drop it in with the next two files.</dd></div>
-      <div><dt>Keeps your files to itself</dt><dd>There is no server and no account. The page is built so that your browser blocks every connection it could make. Switch off your internet and it still works.</dd></div>
+      <div><dt>Keeps your files to itself</dt><dd>There is no server and no account. The page has your browser refuse every request it could make, so nothing is sent behind your back. Switch off your internet and it still works.</dd></div>
     </dl>
+    <p>{APP} {VERSION} is free software under the GNU General Public License. <a href={SOURCE}>Source code</a> <a href="./licences.txt">Licences</a></p>
   </section>
 )
