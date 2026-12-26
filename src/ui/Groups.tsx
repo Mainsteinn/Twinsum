@@ -58,8 +58,10 @@ export function Review(props: ListProps & { groups: Group[] }) {
             if (e.target !== e.currentTarget && e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
             const key = e.key.toLowerCase()
             const to = key === 'arrowdown' ? e.currentTarget.nextElementSibling : key === 'arrowup' ? e.currentTarget.previousElementSibling : null
-            if (key === 'a') act(g, 'accept', e.currentTarget)
-            else if (key === 'x') act(g, 'undo', e.currentTarget)
+            // A key held down must not decide the next groups too, and Ctrl+A must not accept anything.
+            const once = !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey
+            if (key === 'a' && once) act(g, 'accept', e.currentTarget)
+            else if (key === 'x' && once) act(g, 'undo', e.currentTarget)
             else if (to) (to as HTMLElement).focus()
             else return
             e.preventDefault()

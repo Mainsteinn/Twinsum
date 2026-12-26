@@ -1,5 +1,6 @@
 import { expect, test as base, type Page, type Request } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
+import { preview } from 'vite'
 import { openFile } from '../src/core/load'
 
 /** A page that must stay silent: a blocked request, a warning or an error in the console fails the test. */
@@ -40,6 +41,18 @@ test('compares the sample files, takes decisions and writes the report', async (
   await expect(page.getByRole('status').last()).toContainText('2 rows taken apart')
   await counts(page, '2', '7', '34', '1')
   await page.keyboard.press('z')
+  await counts(page, '3', '5', '34', '1')
+  // One press is one decision, also when the keys come faster than the page draws, when one is held down, and in other shortcuts.
+  await page.keyboard.press('x')
+  await page.keyboard.press('z')
+  await counts(page, '3', '5', '34', '1')
+  await page.keyboard.down('x')
+  await page.keyboard.down('x')
+  await page.keyboard.up('x')
+  await page.keyboard.press('ControlOrMeta+a')
+  await page.keyboard.press('ControlOrMeta+Shift+z')
+  await counts(page, '2', '8', '34', '1')
+  await page.keyboard.press('ControlOrMeta+z')
   await counts(page, '3', '5', '34', '1')
   await page.getByRole('button', { name: 'Accept all 2 likely ones' }).click()
   await page.getByRole('button', { name: 'Undo' }).click()
@@ -136,9 +149,11 @@ base('cannot open a connection, neither the page nor its worker', async ({ page 
   expect(others.map((r) => r.failure()?.errorText)).toEqual(others.map(() => 'csp'))
 })
 
-test('works with the internet switched off', async ({ page, context }) => {
+test('works after its server is gone', async ({ page }) => {
+  const server = await preview({ preview: { port: 0 } })
+  await page.goto(server.resolvedUrls!.local[0])
   await page.evaluate(() => document.fonts.ready.then(() => {}))
-  await context.setOffline(true)
+  await server.close()
   await samples(page)
   await counts(page, '4', '5', '33', '1')
   expect((await saved(page, 'Download report')).bytes.length).toBeGreaterThan(5000)
@@ -198,10 +213,14 @@ test('takes a file dropped anywhere on a sheet and says what is wrong with a bad
 
 test('takes pasted rows and files dropped beside the sheets', async ({ page }) => {
   await page.evaluate(() => {
-    const d = new DataTransfer()
-    d.setData('text/plain', 'Date\tText\tAmount\n2026-01-02\tOne\t10.00\n2026-01-03\tTwo\t20.00')
-    document.body.dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true }))
+    const field = document.createElement('textarea')
+    field.value = 'Date\tText\tAmount\n2026-01-02\tOne\t10.00\n2026-01-03\tTwo\t20.00'
+    document.body.append(field)
+    field.select()
   })
+  await page.keyboard.press('ControlOrMeta+c')
+  await page.evaluate(() => document.querySelector('textarea')!.remove())
+  await page.keyboard.press('ControlOrMeta+v')
   await expect(page.getByRole('region', { name: 'First file' })).toContainText('2 rows, 2 to 3 Jan 2026')
   const drop = () => page.evaluate(() => {
     const d = new DataTransfer()

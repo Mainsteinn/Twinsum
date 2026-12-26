@@ -25,7 +25,7 @@ type Tab = 'review' | 'unmatched' | 'matched' | 'checks'
 
 export function Result({ comparison, result, files, rules, busy, steps, setSteps, compare }: {
   comparison: Comparison; result: Matches; files: [FileView, FileView]; rules: Rules; busy: boolean
-  steps: Decision[][]; setSteps: (s: Decision[][]) => void; compare: (rules: Rules) => void
+  steps: Decision[][]; setSteps: (change: (s: Decision[][]) => Decision[][]) => void; compare: (rules: Rules) => void
 }) {
   const { a, b, scale, names } = comparison
   const sums = useMemo(() => totals(a, b, result), [a, b, result])
@@ -51,18 +51,19 @@ export function Result({ comparison, result, files, rules, busy, steps, setSteps
     return (side: 'a' | 'b', i: number) => !wanted || !index || index[side][i].includes(wanted)
   }, [index, search])
 
-  const undo = () => setSteps(steps.slice(0, -1))
+  const undo = () => setSteps((s) => s.slice(0, -1))
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.key.toLowerCase() !== 'z' || e.altKey || (e.target as HTMLElement).closest('input, select, dialog')) return
+      const redo = e.shiftKey && (e.ctrlKey || e.metaKey)
+      if (e.key.toLowerCase() !== 'z' || e.altKey || redo || (e.target as HTMLElement).closest('input, select, dialog')) return
       e.preventDefault()
       undo()
     }
     addEventListener('keydown', key)
     return () => removeEventListener('keydown', key)
-  }, [steps])
+  }, [])
 
-  const list = { comparison, result, names, finds, byAmount, decide: (d: Decision[]) => setSteps([...steps, d]) }
+  const list = { comparison, result, names, finds, byAmount, decide: (d: Decision[]) => setSteps((s) => [...s, d]) }
   const issues = files.flatMap((f) => f.findings).filter((f) => f.level === 'error' || f.level === 'warning').length
   const last = steps[steps.length - 1]
   const proof = (t: Totals) => <Proof key={t.currency} t={t} scale={scale} names={names} />

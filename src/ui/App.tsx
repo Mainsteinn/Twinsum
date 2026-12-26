@@ -148,12 +148,16 @@ export function App() {
       const rows = text.trim().split('\n').length
       take(rows > 1 ? [new File([text], `Pasted ${rows} rows`)] : [...(e.clipboardData?.files ?? [])])
     }
+    // Safari offers Paste in its menus only if the page answers this.
+    const offer = (e: Event) => (e.target as Element).closest?.('input, dialog') || e.preventDefault()
     addEventListener('dragover', over)
     addEventListener('drop', drop)
+    addEventListener('beforepaste', offer)
     addEventListener('paste', paste)
     return () => {
       removeEventListener('dragover', over)
       removeEventListener('drop', drop)
+      removeEventListener('beforepaste', offer)
       removeEventListener('paste', paste)
     }
   })

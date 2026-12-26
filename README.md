@@ -103,6 +103,7 @@ Then open http://localhost:4173. The finished page is the folder `dist/`, plain 
 <details>
 <summary>Technical details</summary>
 
+- Works in Chrome, Edge, Firefox and Safari from 2024 on. Every change is tested in the engines of all of them.
 - TypeScript and [Preact](https://preactjs.com). Reading, checking and matching run in a web worker, so the page stays responsive.
 - Money is counted in whole cents, or in whatever the smallest unit of the file is, so sums never pick up rounding errors.
 - The Excel, CAMT.053, MT940 and OFX readers and the Excel writer are part of this project. The only other libraries in the page are Preact and [fflate](https://github.com/101arrowz/fflate) for ZIP.
@@ -112,7 +113,8 @@ Then open http://localhost:4173. The finished page is the folder `dist/`, plain 
 
 ```
 npm test                # unit tests, generated files and damaged files
-npm run test:browser    # the built page in Chromium
+npx playwright install  # the browsers for the next line
+npm run test:browser    # the built page in Chromium, Firefox and WebKit
 npm run accuracy        # the table above
 ```
 
