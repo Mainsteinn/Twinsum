@@ -12,6 +12,9 @@ export const Logo = () => (
 
 export { money }
 
+/** How many currencies are in view at once. The one with the most rows comes first. */
+export const SHOWN = 3
+
 /** One row of a file. The amount of the first file stands right and that of the second left, so that they face each other. */
 export function EntryRow({ entry, side, scale, children }: { entry: Entry; side: 'a' | 'b'; scale: number; children?: ComponentChildren }) {
   return (

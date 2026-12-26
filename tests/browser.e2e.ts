@@ -17,7 +17,7 @@ const test = base.extend({
 const csv = (name: string, text: string) => ({ name, mimeType: 'text/csv', buffer: Buffer.from(text.trim().replace(/^ +/gm, '')) })
 const give = (page: Page, sheet: 'First file' | 'Second file', ...files: { name: string; mimeType: string; buffer: Buffer }[]) =>
   page.getByRole('region', { name: sheet }).locator('input').setInputFiles(files)
-const counts = (page: Page) => page.getByRole('tab').locator('b').allTextContents()
+const counts = (page: Page, ...n: string[]) => expect(page.getByRole('tab').locator('b')).toHaveText(n)
 const saved = async (page: Page, button: string) => {
   const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: button }).first().click()])
   return { name: file.suggestedFilename(), bytes: new Uint8Array(await readFile(await file.path())) }
@@ -30,7 +30,7 @@ const samples = async (page: Page) => {
 
 test('compares the sample files, takes decisions and writes the report', async ({ page }) => {
   await samples(page)
-  expect(await counts(page)).toEqual(['4', '5', '33', '1'])
+  await counts(page, '4', '5', '33', '1')
   await expect(page.getByRole('region', { name: 'Proof in EUR' })).toHaveText(/15,959\.37.*−239\.37.*\+1,025\.40.*\+69\.00.*=16,814\.40/)
 
   // By keyboard: accept the first, refuse the second, take the refusal back.
@@ -38,14 +38,14 @@ test('compares the sample files, takes decisions and writes the report', async (
   await page.keyboard.press('a')
   await page.keyboard.press('x')
   await expect(page.getByRole('status').last()).toContainText('2 rows taken apart')
-  expect(await counts(page)).toEqual(['2', '7', '34', '1'])
+  await counts(page, '2', '7', '34', '1')
   await page.keyboard.press('z')
-  expect(await counts(page)).toEqual(['3', '5', '34', '1'])
+  await counts(page, '3', '5', '34', '1')
   await page.getByRole('button', { name: 'Accept all 2 likely ones' }).click()
   await page.getByRole('button', { name: 'Undo' }).click()
-  expect(await counts(page)).toEqual(['3', '5', '34', '1'])
+  await counts(page, '3', '5', '34', '1')
   await page.getByRole('button', { name: 'Accept all 2 likely ones' }).click()
-  expect(await counts(page)).toEqual(['1', '5', '36', '1'])
+  await counts(page, '1', '5', '36', '1')
 
   // By hand: link two rows and take them apart again.
   await page.getByRole('tab', { name: 'Unmatched' }).click()
@@ -54,12 +54,12 @@ test('compares the sample files, takes decisions and writes the report', async (
   await page.getByRole('checkbox', { name: 'Hotel Marisol' }).check()
   await expect(page.getByRole('region', { name: 'Picked rows' })).toContainText('Difference −1,049.00')
   await page.getByRole('button', { name: 'Link 2 rows' }).click()
-  expect(await counts(page)).toEqual(['1', '3', '37', '1'])
+  await counts(page, '1', '3', '37', '1')
   await page.getByRole('tab', { name: 'Matched' }).last().click()
   await page.getByRole('button', { name: 'Linked by hand' }).click()
   await page.getByRole('button', { name: 'Why these match' }).click()
   await page.getByRole('button', { name: 'Take apart' }).click()
-  expect(await counts(page)).toEqual(['1', '5', '36', '1'])
+  await counts(page, '1', '5', '36', '1')
 
   const report = await saved(page, 'Download report')
   expect(report.name).toMatch(/^Reconciliation \d{4}-\d\d-\d\d\.xlsx$/)
@@ -79,7 +79,7 @@ test('asks what only a person can know, and remembers the answer for the next fi
   await expect(page.getByRole('button', { name: '1 question to answer first' })).toBeDisabled()
   await page.getByRole('group', { name: 'Which day is 03/04/2026?' }).getByRole('button', { name: '3 April' }).click()
   await page.getByRole('button', { name: 'Compare the two files' }).click()
-  expect(await counts(page)).toEqual(['0', '1', '2'])
+  await counts(page, '0', '1', '2')
   const setup = await saved(page, 'Save setup')
   expect(new TextDecoder().decode(setup.bytes)).not.toMatch(/Rent|900|Ledger/)
 
@@ -150,7 +150,7 @@ test('lets the columns and the rules be changed', async ({ page }) => {
     2026-01-02,Uno,12.00
     2026-01-05,Due,23.96`))
   await page.getByRole('button', { name: 'Compare the two files' }).click()
-  expect((await counts(page))[2]).toBe('1')
+  await expect(page.getByRole('tab', { name: '1 Matched' })).toBeVisible()
   await page.getByRole('button', { name: 'Matching rules' }).click()
   await page.getByLabel('Accepted difference').fill('0,05')
   await page.getByRole('button', { name: 'Compare again' }).click()
@@ -166,13 +166,13 @@ test('keeps decisions safe when a file is about to change', async ({ page }) => 
   await page.getByRole('button', { name: 'Remove' }).first().click()
   await page.getByRole('button', { name: 'Keep my work' }).click()
   await page.goForward()
-  expect(await counts(page)).toEqual(['3', '5', '34', '1'])
+  await counts(page, '3', '5', '34', '1')
   await page.getByRole('button', { name: 'Files', exact: true }).click()
   await page.getByRole('button', { name: 'Swap sides' }).click()
   await page.getByRole('button', { name: 'Change the file' }).click()
   await expect(page.getByRole('region', { name: 'First file' })).toContainText('Cash book November.xlsx')
   await page.getByRole('button', { name: 'Compare the two files' }).click()
-  expect(await counts(page)).toEqual(['4', '5', '33', '1'])
+  await counts(page, '4', '5', '33', '1')
 })
 
 test('takes a file dropped anywhere on a sheet and says what is wrong with a bad one', async ({ page }) => {

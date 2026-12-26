@@ -4,7 +4,7 @@ import { count, showSpan } from '../core/show'
 import type { Mapping } from '../core/types'
 import type { FileView, Slot } from '../session'
 import { Columns } from './Columns'
-import { Findings, money } from './parts'
+import { Findings, money, SHOWN } from './parts'
 
 interface Props {
   files: [FileView | null, FileView | null]
@@ -89,7 +89,10 @@ function Sheet({ slot, file, busy, problem, add, remove }: {
           ? <>
               <h2><bdi>{file.name}</bdi></h2>
               <p>{count(file.entries, 'row')}{file.period ? `, ${showSpan(...file.period)}` : ''}</p>
-              <p class="total">{file.totals.slice(0, 3).map((t) => <span key={t.currency}>{money(t.sum, file.scale)} {t.currency}</span>)}</p>
+              <p class="total">
+                {file.totals.slice(0, SHOWN).map((t) => <span key={t.currency}>{money(t.sum, file.scale)} {t.currency}</span>)}
+                {file.totals.length > SHOWN && <span>and {count(file.totals.length - SHOWN, 'more currency', 'more currencies')}</span>}
+              </p>
               <p class="do"><button onClick={() => input.current?.click()}>Replace</button><button onClick={remove}>Remove</button></p>
             </>
           : <>
