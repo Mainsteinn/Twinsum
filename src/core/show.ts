@@ -8,6 +8,13 @@ export function showDay(day: number): string {
   return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`
 }
 
+/** "6 to 8 Nov 2026", leaving out what both days share. */
+export function showSpan(first: number, last: number): string {
+  const [a, b] = [showDay(first).split(' '), showDay(last).split(' ')]
+  if (first === last) return b.join(' ')
+  return `${a.slice(0, a[2] !== b[2] ? 3 : a[1] !== b[1] ? 2 : 1).join(' ')} to ${b.join(' ')}`
+}
+
 const formats = new Map<number, Intl.NumberFormat>()
 
 export function showAmount(value: number, scale: number): string {

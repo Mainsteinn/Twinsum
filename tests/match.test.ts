@@ -116,7 +116,7 @@ describe('open rows', () => {
     const r = run(a, b, { days: 3 })
     expect(r.onlyA.map((o) => o.kind)).toEqual(['none', 'outside', 'undated'])
     expect(r.onlyB.map((o) => o.kind)).toEqual(['charge'])
-    expect(explainOpen(r.onlyA[1], a, period(b))).toContain('1 Dec 2026 to 20 Dec 2026')
+    expect(explainOpen(r.onlyA[1], a, period(b))).toContain('1 to 20 Dec 2026')
   })
 })
 

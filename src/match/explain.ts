@@ -1,4 +1,4 @@
-import { count, showAmount, showDay } from '../core/show'
+import { count, showAmount, showSpan } from '../core/show'
 import { codes, fold, sameWord, words } from '../core/text'
 import type { Entry } from '../core/types'
 import type { Group, Open } from './types'
@@ -14,11 +14,11 @@ export function explain(g: Group, a: readonly Entry[], b: readonly Entry[], scal
 
   if (g.rule === 'offset') return ['An entry and its reversal in the same file cancel out']
   if (g.rule === 'manual') out.push('Linked by you')
-  const code = sharedCode(x, y)
+  const named = sharedCodes(x, y)
   const several = x.length > 1 ? x : y
   switch (g.rule) {
     case 'group-day':
-      out.push(`All ${count(several.length, 'open row')} ${span(several)} add up to this amount`)
+      out.push(`All ${several.length} rows of ${span(several)} that were still open add up to this amount`)
       break
     case 'group-sum':
       out.push(`These ${count(several.length, 'row')} add up to exactly this amount`)
@@ -45,12 +45,12 @@ export function explain(g: Group, a: readonly Entry[], b: readonly Entry[], scal
     default:
       out.push(difference ? `The amounts differ by ${money(difference)}` : one ? 'The same amount' : 'The rows add up to the same amount')
   }
-  if (code) out.push(`Both name ${code}`)
+  if (named.length) out.push(`Both name ${named.slice(0, 3).join(', ')}${named.length > 3 ? ` and ${named.length - 3} more` : ''}`)
   if (one && x[0].day !== null && y[0].day !== null) {
     const apart = Math.abs(x[0].day - y[0].day)
     out.push(apart ? `${count(apart, 'day')} apart` : 'The same day')
   }
-  if (!code) {
+  if (!named.length) {
     const common = sharedWords(x, y)
     if (common.length) out.push(`Both mention ${common.join(' ')}`)
     else if (one && g.rule !== 'manual') out.push('The descriptions share no words')
@@ -66,18 +66,24 @@ const sorted = (n: number) => [...String(Math.abs(n))].sort().join('')
 
 function span(rows: Entry[]): string {
   const days = rows.map((e) => e.day!)
-  const first = Math.min(...days)
-  const last = Math.max(...days)
-  return first === last ? `of ${showDay(first)}` : `from ${showDay(first)} to ${showDay(last)}`
+  return showSpan(Math.min(...days), Math.max(...days))
 }
 
-function sharedCode(x: Entry[], y: Entry[]): string {
-  const mine = new Set(x.flatMap((e) => codes(e.reference, e.text, e.day)))
-  const common = y.flatMap((e) => codes(e.reference, e.text, e.day)).filter((c) => mine.has(c)).sort((p, q) => q.length - p.length)
-  if (!common.length) return ''
-  // The way the document is written in its own column is the best known form.
-  const written = [...x, ...y].find((e) => e.reference && codes(e.reference, '').some((c) => common.includes(c)))
-  return written?.reference ?? common[0].replace('#', '').toUpperCase()
+/** The document numbers that both sides mention, written the way the files write them. */
+function sharedCodes(x: Entry[], y: Entry[]): string[] {
+  const of = (list: Entry[]) => list.flatMap((e) => codes(e.reference, e.text, e.day))
+  const mine = new Set(of(x))
+  const common = new Set(of(y).filter((c) => mine.has(c)))
+  if (!common.size) return []
+  const out: string[] = []
+  const parts = [...x, ...y].flatMap((e) => [e.reference, ...e.text.split(/[\s,;]+/)]).filter((w) => /\d/.test(w)).sort((p, q) => q.length - p.length)
+  for (const part of parts) {
+    const own = codes(part, '').filter((c) => common.has(c))
+    if (!own.length) continue
+    out.push(part)
+    own.forEach((c) => common.delete(c))
+  }
+  return out.sort((p, q) => p.localeCompare(q, 'en', { numeric: true }))
 }
 
 function sharedWords(x: Entry[], y: Entry[]): string[] {
@@ -104,7 +110,7 @@ export function explainOpen(o: Open, own: readonly Entry[], other: [number, numb
     case 'copy':
       return `Repeats row ${own[o.twin!].row}, which has a partner. It may be entered twice.`
     case 'outside':
-      return other ? `Outside the dates of the other file, ${showDay(other[0])} to ${showDay(other[1])}.` : 'Nothing in the other file fits.'
+      return other ? `Outside the dates of the other file, ${showSpan(...other)}.` : 'Nothing in the other file fits.'
     case 'timing':
       return 'Close to where the other file starts or ends, so it may be in the next one.'
     case 'charge':
